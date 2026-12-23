@@ -4,12 +4,17 @@ import { supabase } from './lib/supabase';
 import { useAuthAndPermissions } from './hooks/useAuthAndPermissions';
 import { PortalPublico } from './components/PortalPublico';
 import { AdminDashboard } from './components/AdminDashboard';
+import { CarnetVerifyView } from './components/CarnetVerifyView';
 import type { PublicLeagueSummary } from './types/database';
 
 type ActiveTab = 'public' | 'login';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('public');
+  const [qrTokenFromUrl, setQrTokenFromUrl] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('carnet');
+  });
   const [publicLeagues, setPublicLeagues] = useState<PublicLeagueSummary[]>([]);
   const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null);
   const [loadingLeagues, setLoadingLeagues] = useState(false);
@@ -130,7 +135,19 @@ export function App() {
       </header>
 
       <main className="main-content">
-        {activeTab === 'public' ? (
+        {qrTokenFromUrl ? (
+          <CarnetVerifyView
+            qrToken={qrTokenFromUrl}
+            onBack={() => {
+              setQrTokenFromUrl(null);
+              if (typeof window !== 'undefined') {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('carnet');
+                window.history.replaceState({}, '', url.toString());
+              }
+            }}
+          />
+        ) : activeTab === 'public' ? (
           <PortalPublico
             leagues={publicLeagues}
             selectedLeagueId={selectedLeagueId}

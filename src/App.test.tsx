@@ -66,10 +66,14 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
     expect(screen.getByRole('button', { name: 'Perfiles y Permisos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Estructura Deportiva' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Equipos' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Jugadores y Carnets' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Auditoría' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Equipos' }));
     expect(screen.getByText(/Registrar equipo manualmente/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jugadores y Carnets' }));
+    expect(screen.getByText(/Registrar jugador manualmente/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Perfiles y Permisos' }));
     expect(screen.getByText(/Perfiles configurables de la liga/i)).toBeInTheDocument();

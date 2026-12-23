@@ -172,6 +172,74 @@ export interface ImportBatch {
   created_at: string;
 }
 
+export type PlayerDocumentType = 'CI' | 'Pasaporte' | 'Licencia';
+export type PlayerSportStatus = 'enabled' | 'suspended' | 'inactive';
+
+export interface Player {
+  id: string;
+  league_id: string;
+  modality_id: string | null;
+  category_id: string | null;
+  division_id: string | null;
+  current_team_id: string | null;
+  first_name: string;
+  last_name: string;
+  document_type: PlayerDocumentType;
+  document_number: string;
+  birth_date: string | null;
+  nationality: string;
+  gender: 'M' | 'F' | null;
+  phone: string | null;
+  email: string | null;
+  emergency_contact_name: string | null;
+  emergency_contact_phone: string | null;
+  blood_type: string | null;
+  jersey_number: number | null;
+  registration_date: string;
+  registration_number: string;
+  qr_token: string;
+  photo_url: string | null;
+  id_document_path: string | null;
+  minor_authorization_path: string | null;
+  sport_status: PlayerSportStatus;
+  user_id: string | null;
+  custom_fields: Record<string, string>;
+  created_at: string;
+}
+
+export interface PlayerTeamHistory {
+  id: string;
+  league_id: string;
+  player_id: string;
+  team_id: string | null;
+  category_id: string | null;
+  jersey_number: number | null;
+  start_date: string;
+  end_date: string | null;
+  notes: string | null;
+  teams?: { name: string } | null;
+  categories?: { name: string } | null;
+}
+
+export interface PublicPlayerCard {
+  player_id: string;
+  league_id: string;
+  qr_token: string;
+  registration_number: string;
+  full_name: string;
+  photo_url: string | null;
+  sport_status: PlayerSportStatus;
+  league_name: string;
+  league_short_name: string;
+  league_logo_url: string | null;
+  league_primary_color: string;
+  team_name: string | null;
+  team_crest_url: string | null;
+  modality_name: string | null;
+  category_name: string | null;
+  division_name: string | null;
+}
+
 export interface AuditLogEntry {
   id: string;
   league_id: string | null;

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Trophy, Layers, Calendar } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Trophy, Layers, Calendar, QrCode } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { CarnetVerifyView } from './CarnetVerifyView';
 import type {
   Category,
   Division,
@@ -31,6 +32,8 @@ export function PortalPublico({
   const [divisions, setDivisions] = useState<Division[]>([]);
   const [teams, setTeams] = useState<PublicTeam[]>([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [carnetInput, setCarnetInput] = useState('');
+  const [lookupToken, setLookupToken] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabase || !selectedLeagueId) {
@@ -89,13 +92,39 @@ export function PortalPublico({
     };
   }, [selectedLeagueId]);
 
+  function handleVerifySubmit(event: FormEvent) {
+    event.preventDefault();
+    if (carnetInput.trim()) {
+      setLookupToken(carnetInput.trim());
+    }
+  }
+
+  if (lookupToken) {
+    return <CarnetVerifyView qrToken={lookupToken} onBack={() => setLookupToken(null)} />;
+  }
+
   return (
     <div className="form-stack">
       <section className="card">
-        <span className="badge">
-          <Trophy size={14} /> Portal Público (Aficionados — sin registro)
-        </span>
-        <h2>Ligas Activas</h2>
+        <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+          <div>
+            <span className="badge">
+              <Trophy size={14} /> Portal Público (Aficionados — sin registro)
+            </span>
+            <h2 style={{ marginBottom: '0.25rem' }}>Ligas Activas</h2>
+          </div>
+          <form className="row-actions" onSubmit={handleVerifySubmit}>
+            <input
+              className="field-input"
+              placeholder="N.° registro carnet (ej. LF-2026-00001)"
+              value={carnetInput}
+              onChange={(e) => setCarnetInput(e.target.value)}
+            />
+            <button type="submit" className="btn-secondary">
+              <QrCode size={14} /> Validar Carnet
+            </button>
+          </form>
+        </div>
         <p className="muted">
           Selecciona una liga para consultar sus temporadas, modalidades, categorías y divisiones
           vigentes.
