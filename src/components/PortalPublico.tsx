@@ -2,13 +2,17 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Trophy, Layers, Calendar, QrCode } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { CarnetVerifyView } from './CarnetVerifyView';
+import { MATCH_STATUS_LABELS } from '../lib/scheduleGenerator';
 import type {
   Category,
   Division,
+  Match,
+  Matchday,
   PublicLeagueSummary,
   PublicTeam,
   Season,
   SportsModality,
+  Tournament,
 } from '../types/database';
 
 interface PortalPublicoProps {
@@ -35,6 +39,9 @@ export function PortalPublico({
   const [categories, setCategories] = useState<Category[]>([]);
   const [divisions, setDivisions] = useState<Division[]>([]);
   const [teams, setTeams] = useState<PublicTeam[]>([]);
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [matchdays, setMatchdays] = useState<Matchday[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [carnetInput, setCarnetInput] = useState('');
   const [lookupToken, setLookupToken] = useState<string | null>(null);
@@ -81,13 +88,32 @@ export function PortalPublico({
         .select('*')
         .eq('league_id', selectedLeagueId)
         .order('name'),
-    ]).then(([modRes, seaRes, catRes, divRes, teamRes]) => {
+      supabase
+        .from('tournaments')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .in('status', ['active', 'finished'])
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('matchdays')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .order('matchday_number'),
+      supabase
+        .from('matches')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .order('scheduled_at', { ascending: true }),
+    ]).then(([modRes, seaRes, catRes, divRes, teamRes, tourRes, mdRes, matchRes]) => {
       if (cancelled) return;
       setModalities((modRes.data as SportsModality[]) ?? []);
       setSeasons((seaRes.data as Season[]) ?? []);
       setCategories((catRes.data as Category[]) ?? []);
       setDivisions((divRes.data as Division[]) ?? []);
       setTeams((teamRes.data as PublicTeam[]) ?? []);
+      setTournaments((tourRes.data as Tournament[]) ?? []);
+      setMatchdays((mdRes.data as Matchday[]) ?? []);
+      setMatches((matchRes.data as Match[]) ?? []);
       setLoadingDetails(false);
     });
 
@@ -314,6 +340,61 @@ export function PortalPublico({
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {tournaments.length > 0 && (
+                <div>
+                  <h4>Torneos y Calendario</h4>
+                  <div className="row-actions">
+                    {tournaments.map((t) => (
+                      <span key={t.id} className="badge">
+                        {t.name}
+                      </span>
+                    ))}
+                  </div>
+                  {matches.length > 0 && (
+                    <div className="table-wrap">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Jornada</th>
+                            <th>Encuentro</th>
+                            <th>Fecha / Hora</th>
+                            <th>Cancha</th>
+                            <th>Estado</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {matches.map((m) => {
+                            const md = matchdays.find((d) => d.id === m.matchday_id);
+                            const home = teams.find((t) => t.id === m.home_team_id);
+                            const away = teams.find((t) => t.id === m.away_team_id);
+                            return (
+                              <tr key={m.id}>
+                                <td>{md?.name ?? '—'}</td>
+                                <td>
+                                  <strong>{home?.name ?? 'Local'}</strong> vs{' '}
+                                  <strong>{away?.name ?? 'Visitante'}</strong>
+                                </td>
+                                <td>
+                                  {m.scheduled_at
+                                    ? new Date(m.scheduled_at).toLocaleString()
+                                    : 'Por definir'}
+                                </td>
+                                <td>{m.venue ?? 'Por definir'}</td>
+                                <td>
+                                  <span className="badge-neutral">
+                                    {MATCH_STATUS_LABELS[m.status]}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

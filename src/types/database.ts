@@ -240,6 +240,106 @@ export interface PublicPlayerCard {
   division_name: string | null;
 }
 
+export type TournamentFormat = 'league' | 'groups_knockout' | 'knockout';
+export type TournamentStatus = 'draft' | 'active' | 'finished' | 'archived';
+export type StageType = 'regular' | 'groups' | 'knockout' | 'semifinal' | 'final';
+export type MatchStatus =
+  | 'scheduled'
+  | 'in_progress'
+  | 'completed'
+  | 'postponed'
+  | 'suspended'
+  | 'forfeit'
+  | 'cancelled';
+
+export interface Tournament {
+  id: string;
+  league_id: string;
+  season_id: string;
+  modality_id: string;
+  category_id: string;
+  division_id: string | null;
+  name: string;
+  slug: string;
+  format: TournamentFormat;
+  points_win: number;
+  points_draw: number;
+  points_loss: number;
+  forfeit_win_goals: number;
+  forfeit_loss_goals: number;
+  abandonment_point_deduction: number;
+  technical_blowout_diff: number;
+  is_home_and_away: boolean;
+  status: TournamentStatus;
+  rules_notes: string | null;
+  created_at: string;
+}
+
+export interface TournamentTeam {
+  id: string;
+  league_id: string;
+  tournament_id: string;
+  team_id: string;
+  group_name: string;
+  status: 'active' | 'disqualified' | 'withdrawn';
+  forfeit_count: number;
+  manual_point_adjustment: number;
+}
+
+export interface TournamentStage {
+  id: string;
+  league_id: string;
+  tournament_id: string;
+  name: string;
+  stage_type: StageType;
+  is_home_and_away: boolean;
+  sort_order: number;
+}
+
+export interface Matchday {
+  id: string;
+  league_id: string;
+  tournament_id: string;
+  stage_id: string;
+  name: string;
+  matchday_number: number;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+export interface Match {
+  id: string;
+  league_id: string;
+  tournament_id: string;
+  stage_id: string;
+  matchday_id: string;
+  home_team_id: string;
+  away_team_id: string;
+  leg_number: 1 | 2;
+  scheduled_at: string | null;
+  venue: string | null;
+  referee_user_id: string | null;
+  status: MatchStatus;
+  status_reason: string | null;
+  home_score: number | null;
+  away_score: number | null;
+}
+
+export interface MatchScheduleHistory {
+  id: string;
+  league_id: string;
+  match_id: string;
+  old_scheduled_at: string | null;
+  new_scheduled_at: string | null;
+  old_venue: string | null;
+  new_venue: string | null;
+  old_status: string | null;
+  new_status: string | null;
+  reason: string | null;
+  changed_by: string | null;
+  created_at: string;
+}
+
 export interface AuditLogEntry {
   id: string;
   league_id: string | null;

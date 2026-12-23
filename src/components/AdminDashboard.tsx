@@ -6,9 +6,10 @@ import { RbacManagementPanel } from './RbacManagementPanel';
 import { StructureManagementPanel } from './StructureManagementPanel';
 import { TeamsManagementPanel } from './TeamsManagementPanel';
 import { PlayersManagementPanel } from './PlayersManagementPanel';
+import { TournamentsManagementPanel } from './TournamentsManagementPanel';
 import { AuditPanel } from './AuditPanel';
 
-type AdminSection = 'league' | 'rbac' | 'structure' | 'teams' | 'players' | 'audit';
+type AdminSection = 'league' | 'rbac' | 'structure' | 'teams' | 'players' | 'tournaments' | 'audit';
 
 interface AdminDashboardProps {
   profile: UserProfile | null;
@@ -48,6 +49,7 @@ export function AdminDashboard({
   const canManageCategories = hasPermission(activeId, 'categories.manage');
   const canManageTeams = hasPermission(activeId, 'teams.manage');
   const canManagePlayers = hasPermission(activeId, 'players.manage');
+  const canManageTournaments = hasPermission(activeId, 'tournaments.manage');
   const canViewAudit = hasPermission(activeId, 'audit.view');
 
   const roleLabel = getRoleNameForLeague(activeId) ?? 'Usuario autenticado (sin perfil asignado aún)';
@@ -124,6 +126,15 @@ export function AdminDashboard({
               Jugadores y Carnets
             </button>
           )}
+          {canManageTournaments && (
+            <button
+              type="button"
+              className={`subtab-btn ${section === 'tournaments' ? 'active' : ''}`}
+              onClick={() => setSection('tournaments')}
+            >
+              Torneos y Calendario
+            </button>
+          )}
           {canViewAudit && (
             <button
               type="button"
@@ -143,7 +154,8 @@ export function AdminDashboard({
         !canManageSeasons &&
         !canManageCategories &&
         !canManageTeams &&
-        !canManagePlayers && (
+        !canManagePlayers &&
+        !canManageTournaments && (
           <section className="card">
             <h3>Panel de Usuario</h3>
             <p className="muted">
@@ -193,6 +205,10 @@ export function AdminDashboard({
 
       {section === 'players' && selectedLeague && profile && canManagePlayers && (
         <PlayersManagementPanel league={selectedLeague} actorUserId={profile.id} />
+      )}
+
+      {section === 'tournaments' && activeId && profile && canManageTournaments && (
+        <TournamentsManagementPanel leagueId={activeId} actorUserId={profile.id} />
       )}
 
       {section === 'audit' && activeId && canViewAudit && <AuditPanel leagueId={activeId} />}
