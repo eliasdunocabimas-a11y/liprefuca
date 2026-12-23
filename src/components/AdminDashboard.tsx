@@ -4,9 +4,10 @@ import type { League, UserProfile } from '../types/database';
 import { LeagueAndBrandPanel } from './LeagueAndBrandPanel';
 import { RbacManagementPanel } from './RbacManagementPanel';
 import { StructureManagementPanel } from './StructureManagementPanel';
+import { TeamsManagementPanel } from './TeamsManagementPanel';
 import { AuditPanel } from './AuditPanel';
 
-type AdminSection = 'league' | 'rbac' | 'structure' | 'audit';
+type AdminSection = 'league' | 'rbac' | 'structure' | 'teams' | 'audit';
 
 interface AdminDashboardProps {
   profile: UserProfile | null;
@@ -42,6 +43,7 @@ export function AdminDashboard({
   const canManageMembers = hasPermission(activeId, 'members.manage');
   const canManageSeasons = hasPermission(activeId, 'seasons.manage');
   const canManageCategories = hasPermission(activeId, 'categories.manage');
+  const canManageTeams = hasPermission(activeId, 'teams.manage');
   const canViewAudit = hasPermission(activeId, 'audit.view');
 
   const roleLabel = getRoleNameForLeague(activeId) ?? 'Usuario autenticado (sin perfil asignado aún)';
@@ -94,6 +96,15 @@ export function AdminDashboard({
               Estructura Deportiva
             </button>
           )}
+          {canManageTeams && (
+            <button
+              type="button"
+              className={`subtab-btn ${section === 'teams' ? 'active' : ''}`}
+              onClick={() => setSection('teams')}
+            >
+              Equipos
+            </button>
+          )}
           {canViewAudit && (
             <button
               type="button"
@@ -111,7 +122,8 @@ export function AdminDashboard({
         !canManageRoles &&
         !canManageMembers &&
         !canManageSeasons &&
-        !canManageCategories && (
+        !canManageCategories &&
+        !canManageTeams && (
           <section className="card">
             <h3>Panel de Usuario</h3>
             <p className="muted">
@@ -154,6 +166,10 @@ export function AdminDashboard({
             canManageCategories={canManageCategories}
           />
         )}
+
+      {section === 'teams' && activeId && profile && canManageTeams && (
+        <TeamsManagementPanel leagueId={activeId} actorUserId={profile.id} />
+      )}
 
       {section === 'audit' && activeId && canViewAudit && <AuditPanel leagueId={activeId} />}
     </div>

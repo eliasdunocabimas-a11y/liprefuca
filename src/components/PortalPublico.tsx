@@ -5,6 +5,7 @@ import type {
   Category,
   Division,
   PublicLeagueSummary,
+  PublicTeam,
   Season,
   SportsModality,
 } from '../types/database';
@@ -28,6 +29,7 @@ export function PortalPublico({
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [divisions, setDivisions] = useState<Division[]>([]);
+  const [teams, setTeams] = useState<PublicTeam[]>([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
 
   useEffect(() => {
@@ -67,12 +69,18 @@ export function PortalPublico({
         .eq('league_id', selectedLeagueId)
         .eq('is_active', true)
         .order('sort_order'),
-    ]).then(([modRes, seaRes, catRes, divRes]) => {
+      supabase
+        .from('public_teams')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .order('name'),
+    ]).then(([modRes, seaRes, catRes, divRes, teamRes]) => {
       if (cancelled) return;
       setModalities((modRes.data as SportsModality[]) ?? []);
       setSeasons((seaRes.data as Season[]) ?? []);
       setCategories((catRes.data as Category[]) ?? []);
       setDivisions((divRes.data as Division[]) ?? []);
+      setTeams((teamRes.data as PublicTeam[]) ?? []);
       setLoadingDetails(false);
     });
 
@@ -232,6 +240,36 @@ export function PortalPublico({
                       })}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {teams.length > 0 && (
+                <div>
+                  <h4>Equipos inscritos</h4>
+                  <div className="grid-cards">
+                    {teams.map((team) => {
+                      const cat = categories.find((c) => c.id === team.category_id);
+                      const div = divisions.find((d) => d.id === team.division_id);
+                      return (
+                        <div key={team.id} className="card">
+                          <div className="brand-block">
+                            <div className="logo-placeholder" style={{ width: 42, height: 42 }}>
+                              {team.crest_url ? (
+                                <img src={team.crest_url} alt={`Escudo ${team.name}`} />
+                              ) : (
+                                <span>{team.name.slice(0, 2).toUpperCase()}</span>
+                              )}
+                            </div>
+                            <div>
+                              <strong>{team.name}</strong>
+                              <div className="muted">
+                                {cat?.name ?? '—'} {div ? `(${div.name})` : ''}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

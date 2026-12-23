@@ -122,6 +122,56 @@ export interface Division {
   is_active: boolean;
 }
 
+export type TeamRegistrationStatus = 'pending' | 'active' | 'suspended' | 'withdrawn';
+
+export interface PublicTeam {
+  id: string;
+  league_id: string;
+  season_id: string;
+  modality_id: string;
+  category_id: string;
+  division_id: string | null;
+  name: string;
+  slug: string;
+  crest_url: string | null;
+  coach_name: string | null;
+  primary_color: string | null;
+  secondary_color: string | null;
+  registration_status: TeamRegistrationStatus;
+}
+
+export interface Team extends PublicTeam {
+  delegate_name: string | null;
+  delegate_phone: string | null;
+  delegate_email: string | null;
+  custom_fields: Record<string, string>;
+  created_at: string;
+}
+
+export interface ImportColumnTemplate {
+  id: string;
+  league_id: string;
+  entity_type: 'teams' | 'players' | 'transfers';
+  column_key: string;
+  header_label: string;
+  target_field: string;
+  is_required: boolean;
+  is_active: boolean;
+  is_system_protected: boolean;
+  sort_order: number;
+}
+
+export interface ImportBatch {
+  id: string;
+  league_id: string;
+  entity_type: 'teams' | 'players' | 'transfers';
+  file_name: string;
+  total_rows: number;
+  imported_count: number;
+  error_count: number;
+  created_at: string;
+}
+
 export interface AuditLogEntry {
   id: string;
   league_id: string | null;
