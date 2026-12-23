@@ -34,7 +34,7 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
 
   it('muestra el formulario de inicio de sesión para usuarios autenticados', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /Acceso Usuarios/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Acceso Usuarios' }));
     expect(screen.getByRole('heading', { name: /Iniciar sesión/i })).toBeInTheDocument();
   });
 

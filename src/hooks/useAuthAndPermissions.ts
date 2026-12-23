@@ -16,19 +16,22 @@ export function useAuthAndPermissions() {
   const [memberships, setMemberships] = useState<MemberContext[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [contextError, setContextError] = useState<string | null>(null);
 
   const loadContext = useCallback(async (activeSession: Session | null) => {
     if (!supabase || !activeSession) {
       setProfile(null);
       setMemberships([]);
       setLeagues([]);
+      setContextError(null);
       return;
     }
 
     setLoading(true);
+    setContextError(null);
     const userId = activeSession.user.id;
 
-    const [{ data: profileData }, { data: memberRows }, { data: leagueRows }] = await Promise.all([
+    const [profileRes, memberRes, leagueRes] = await Promise.all([
       supabase
         .from('user_profiles')
         .select('id, full_name, email, phone, is_platform_super_admin')
@@ -42,10 +45,15 @@ export function useAuthAndPermissions() {
       supabase.from('leagues').select('*').order('name', { ascending: true }),
     ]);
 
-    setProfile((profileData as UserProfile | null) ?? null);
-    setLeagues((leagueRows as League[] | null) ?? []);
+    const firstError = profileRes.error ?? memberRes.error ?? leagueRes.error;
+    if (firstError) {
+      setContextError(firstError.message);
+    }
 
-    const mappedMemberships: MemberContext[] = ((memberRows as unknown[]) ?? []).map((row) => {
+    setProfile((profileRes.data as UserProfile | null) ?? null);
+    setLeagues((leagueRes.data as League[] | null) ?? []);
+
+    const mappedMemberships: MemberContext[] = ((memberRes.data as unknown[]) ?? []).map((row) => {
       const r = row as {
         league_id: string;
         role_id: string;
@@ -120,6 +128,7 @@ export function useAuthAndPermissions() {
     memberships,
     leagues,
     loading,
+    contextError,
     hasPermission,
     getRoleNameForLeague,
     refreshContext: () => loadContext(session),

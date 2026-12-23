@@ -13,6 +13,7 @@ type AdminSection = 'league' | 'rbac' | 'structure' | 'teams' | 'players' | 'aud
 interface AdminDashboardProps {
   profile: UserProfile | null;
   userEmail: string | undefined;
+  contextError?: string | null;
   leagues: League[];
   selectedLeagueId: string | null;
   onSelectLeague: (leagueId: string) => void;
@@ -25,6 +26,7 @@ interface AdminDashboardProps {
 export function AdminDashboard({
   profile,
   userEmail,
+  contextError,
   leagues,
   selectedLeagueId,
   onSelectLeague,
@@ -69,6 +71,12 @@ export function AdminDashboard({
             <LogOut size={15} /> Cerrar sesión
           </button>
         </div>
+
+        {contextError && (
+          <div className="error-banner" style={{ marginTop: '0.85rem' }}>
+            Error al cargar permisos del perfil: {contextError}
+          </div>
+        )}
 
         <div className="subnav-tabs" style={{ marginTop: '1rem' }}>
           {(canManageLeague || isSuperAdmin) && (

@@ -28,6 +28,7 @@ export function App() {
   const {
     session,
     profile,
+    contextError,
     leagues: adminLeagues,
     hasPermission,
     getRoleNameForLeague,
@@ -160,11 +161,14 @@ export function App() {
             onSelectLeague={setSelectedLeagueId}
             loadingLeagues={loadingLeagues}
             leagueError={leagueError}
+            isAuthenticated={Boolean(session)}
+            onGoToLogin={() => setActiveTab('login')}
           />
         ) : session ? (
           <AdminDashboard
             profile={profile}
             userEmail={session.user.email}
+            contextError={contextError}
             leagues={adminLeagues}
             selectedLeagueId={selectedLeagueId}
             onSelectLeague={setSelectedLeagueId}

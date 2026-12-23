@@ -17,6 +17,8 @@ interface PortalPublicoProps {
   onSelectLeague: (leagueId: string) => void;
   loadingLeagues: boolean;
   leagueError: string | null;
+  isAuthenticated?: boolean;
+  onGoToLogin?: () => void;
 }
 
 export function PortalPublico({
@@ -25,6 +27,8 @@ export function PortalPublico({
   onSelectLeague,
   loadingLeagues,
   leagueError,
+  isAuthenticated,
+  onGoToLogin,
 }: PortalPublicoProps) {
   const [modalities, setModalities] = useState<SportsModality[]>([]);
   const [seasons, setSeasons] = useState<Season[]>([]);
@@ -105,6 +109,17 @@ export function PortalPublico({
 
   return (
     <div className="form-stack">
+      {!isAuthenticated && onGoToLogin && (
+        <section className="card row-actions" style={{ justifyContent: 'space-between' }}>
+          <span className="muted">
+            ¿Eres directivo, administrador, árbitro o jugador? Inicia sesión para gestionar ligas,
+            equipos, jugadores o consultar tu ficha.
+          </span>
+          <button type="button" className="btn-primary" onClick={onGoToLogin}>
+            Ir a Acceso Usuarios
+          </button>
+        </section>
+      )}
       <section className="card">
         <div className="row-actions" style={{ justifyContent: 'space-between' }}>
           <div>
