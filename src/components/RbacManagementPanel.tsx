@@ -200,9 +200,22 @@ export function RbacManagementPanel({
       },
     });
 
-    const fnError =
-      error?.message ??
-      (data && typeof data === 'object' && 'error' in data ? String(data.error) : null);
+    let fnError: string | null =
+      data && typeof data === 'object' && 'error' in data ? String(data.error) : null;
+
+    if (!fnError && error) {
+      try {
+        const ctx = (error as { context?: Response }).context;
+        if (ctx && typeof ctx.json === 'function') {
+          const errBody = (await ctx.json()) as { error?: string };
+          fnError = errBody.error ?? error.message;
+        } else {
+          fnError = error.message;
+        }
+      } catch {
+        fnError = error.message;
+      }
+    }
 
     if (fnError) {
       setFeedback({ type: 'error', text: fnError });
