@@ -1,10 +1,29 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, ClipboardCheck, FileEdit, Plus, Send, Trash2, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  Download,
+  FileEdit,
+  FileSpreadsheet,
+  Plus,
+  Send,
+  Trash2,
+  Upload,
+  XCircle,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { recordAuditLog } from '../lib/audit';
 import { MATCH_STATUS_LABELS } from '../lib/scheduleGenerator';
+import {
+  downloadMatchReportsTemplateXlsx,
+  parseMatchReportsFile,
+  type MatchReportImportPreview,
+} from '../lib/matchReportImport';
 import type {
+  LeagueMemberRecord,
   Match,
+  Matchday,
   MatchEvent,
   MatchEventType,
   MatchReport,
@@ -36,6 +55,7 @@ interface RefereeAndReportsPanelProps {
   canSubmit: boolean;
   canApprove: boolean;
   canAuditEdit: boolean;
+  refereeEditWindowHours: number;
 }
 
 export function RefereeAndReportsPanel({
@@ -44,13 +64,19 @@ export function RefereeAndReportsPanel({
   canSubmit,
   canApprove,
   canAuditEdit,
+  refereeEditWindowHours,
 }: RefereeAndReportsPanelProps) {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [matchdays, setMatchdays] = useState<Matchday[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
+  const [members, setMembers] = useState<LeagueMemberRecord[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [reports, setReports] = useState<MatchReport[]>([]);
   const [audits, setAudits] = useState<MatchReportAudit[]>([]);
+
+  const [reportImportPreview, setReportImportPreview] = useState<MatchReportImportPreview | null>(null);
+  const [reportImportFileName, setReportImportFileName] = useState('');
 
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [activeReport, setActiveReport] = useState<MatchReport | null>(null);
@@ -82,10 +108,16 @@ export function RefereeAndReportsPanel({
 
   const loadData = useCallback(async () => {
     if (!supabase || !leagueId) return;
-    const [tRes, teamRes, plRes, mRes, repRes, audRes] = await Promise.all([
+    const [tRes, mdRes, teamRes, plRes, memRes, mRes, repRes, audRes] = await Promise.all([
       supabase.from('tournaments').select('*').eq('league_id', leagueId),
+      supabase.from('matchdays').select('*').eq('league_id', leagueId),
       supabase.from('teams').select('*').eq('league_id', leagueId),
       supabase.from('players').select('*').eq('league_id', leagueId).order('last_name'),
+      supabase
+        .from('league_members')
+        .select('id, league_id, user_id, role_id, status, user_profiles(id, full_name, email), roles(id, name, slug)')
+        .eq('league_id', leagueId)
+        .eq('status', 'active'),
       supabase.from('matches').select('*').eq('league_id', leagueId).order('scheduled_at', { ascending: true }),
       supabase.from('match_reports').select('*').eq('league_id', leagueId),
       supabase
@@ -97,8 +129,10 @@ export function RefereeAndReportsPanel({
     ]);
 
     setTournaments((tRes.data as Tournament[]) ?? []);
+    setMatchdays((mdRes.data as Matchday[]) ?? []);
     setTeams((teamRes.data as Team[]) ?? []);
     setPlayers((plRes.data as Player[]) ?? []);
+    setMembers((memRes.data as unknown as LeagueMemberRecord[]) ?? []);
     setMatches((mRes.data as Match[]) ?? []);
     setReports((repRes.data as MatchReport[]) ?? []);
     setAudits((audRes.data as MatchReportAudit[]) ?? []);
@@ -166,10 +200,10 @@ export function RefereeAndReportsPanel({
     }
 
     const isApprovedEdit = activeReport?.status === 'approved';
-    if (isApprovedEdit && !auditReason?.trim()) {
+    if (isApprovedEdit && (!auditReason?.trim() || auditReason.trim().length < 3)) {
       setFeedback({
         type: 'error',
-        text: 'Debes indicar un motivo obligatorio en auditoría para corregir un informe ya aprobado.',
+        text: 'Debes indicar un motivo obligatorio (mínimo 3 caracteres) para modificar un informe ya aprobado.',
       });
       setBusy(false);
       return;
@@ -194,9 +228,15 @@ export function RefereeAndReportsPanel({
       submitted_at:
         nextStatus === 'submitted' ? new Date().toISOString() : activeReport?.submitted_at ?? null,
       approved_at:
-        nextStatus === 'approved' ? new Date().toISOString() : activeReport?.approved_at ?? null,
-      approved_by: nextStatus === 'approved' ? actorUserId : activeReport?.approved_by ?? null,
+        nextStatus === 'approved'
+          ? activeReport?.approved_at ?? new Date().toISOString()
+          : activeReport?.approved_at ?? null,
+      approved_by:
+        nextStatus === 'approved'
+          ? activeReport?.approved_by ?? actorUserId
+          : activeReport?.approved_by ?? null,
       rejection_reason: nextStatus === 'rejected' ? rejectionReason.trim() || null : null,
+      ...(isApprovedEdit ? { last_edit_reason: auditReason?.trim() } : {}),
     };
 
     let savedReport: MatchReport | null = null;
@@ -284,21 +324,48 @@ export function RefereeAndReportsPanel({
   async function handleAddEvent(event: FormEvent) {
     event.preventDefault();
     if (!supabase || !activeReport || !selectedMatch || !evTeamId) return;
+    if (activeReport.status === 'approved' && auditEditReason.trim().length < 3) {
+      setFeedback({
+        type: 'error',
+        text: 'Debes indicar primero el motivo obligatorio para agregar eventos a un acta aprobada.',
+      });
+      return;
+    }
     setBusy(true);
-    const { error } = await supabase.from('match_events').insert({
-      league_id: leagueId,
-      report_id: activeReport.id,
-      match_id: selectedMatch.id,
-      team_id: evTeamId,
-      player_id: evPlayerId || null,
-      event_type: evType,
-      minute: evMinute ? Number(evMinute) : null,
-      counts_for_match_score: evType === 'goal' || evType === 'own_goal' ? evCountsForScore : true,
-    });
+    const { data: insertedEv, error } = await supabase
+      .from('match_events')
+      .insert({
+        league_id: leagueId,
+        report_id: activeReport.id,
+        match_id: selectedMatch.id,
+        team_id: evTeamId,
+        player_id: evPlayerId || null,
+        event_type: evType,
+        minute: evMinute ? Number(evMinute) : null,
+        counts_for_match_score: evType === 'goal' || evType === 'own_goal' ? evCountsForScore : true,
+      })
+      .select('*')
+      .single();
 
     if (error) {
       setFeedback({ type: 'error', text: error.message });
     } else {
+      if (activeReport.status === 'approved' && insertedEv) {
+        await supabase.from('match_report_audits').insert({
+          league_id: leagueId,
+          report_id: activeReport.id,
+          match_id: selectedMatch.id,
+          edited_by: actorUserId,
+          reason: auditEditReason.trim(),
+          old_snapshot: { evento_previo: 'ninguno' },
+          new_snapshot: {
+            accion: 'agregar_evento',
+            tipo: evType,
+            minuto: evMinute || null,
+            player_id: evPlayerId || null,
+          },
+        });
+      }
       const { data } = await supabase
         .from('match_events')
         .select('*')
@@ -306,19 +373,153 @@ export function RefereeAndReportsPanel({
         .order('minute', { ascending: true });
       setReportEvents((data as MatchEvent[]) ?? []);
       setEvMinute('');
+      await loadData();
     }
     setBusy(false);
   }
 
   async function handleDeleteEvent(eventId: string) {
-    if (!supabase || !activeReport) return;
+    if (!supabase || !activeReport || !selectedMatch) return;
+    if (activeReport.status === 'approved' && auditEditReason.trim().length < 3) {
+      setFeedback({
+        type: 'error',
+        text: 'Debes indicar primero el motivo obligatorio para quitar eventos de un acta aprobada.',
+      });
+      return;
+    }
+    const targetEv = reportEvents.find((e) => e.id === eventId);
     setBusy(true);
     const { error } = await supabase.from('match_events').delete().eq('id', eventId);
     if (error) {
       setFeedback({ type: 'error', text: error.message });
     } else {
+      if (activeReport.status === 'approved' && targetEv) {
+        await supabase.from('match_report_audits').insert({
+          league_id: leagueId,
+          report_id: activeReport.id,
+          match_id: selectedMatch.id,
+          edited_by: actorUserId,
+          reason: auditEditReason.trim(),
+          old_snapshot: {
+            accion: 'eliminar_evento',
+            tipo: targetEv.event_type,
+            minuto: targetEv.minute,
+            player_id: targetEv.player_id,
+          },
+          new_snapshot: { eliminado: true },
+        });
+      }
       setReportEvents((prev) => prev.filter((e) => e.id !== eventId));
+      await loadData();
     }
+    setBusy(false);
+  }
+
+  async function handleConfirmReportBulkImport() {
+    if (!supabase || !reportImportPreview) return;
+    setBusy(true);
+    setFeedback(null);
+
+    const validReports = reportImportPreview.reports.filter(
+      (r) => r.errors.length === 0 && r.matchId && r.tournamentId
+    );
+    const validEvents = reportImportPreview.events.filter(
+      (e) => e.errors.length === 0 && e.matchId && e.teamId
+    );
+
+    const nowIso = new Date().toISOString();
+    const targetStatus: MatchReport['status'] = canApprove ? 'approved' : 'submitted';
+    const matchToReportId = new Map<string, string>();
+    let savedReports = 0;
+
+    for (const r of validReports) {
+      const { data: repData, error: repErr } = await supabase
+        .from('match_reports')
+        .upsert(
+          {
+            league_id: leagueId,
+            tournament_id: r.tournamentId,
+            match_id: r.matchId,
+            referee_user_id: r.refereeUserId ?? actorUserId,
+            assistant_referees: r.assistantReferees,
+            home_coach_name: r.homeCoachName,
+            away_coach_name: r.awayCoachName,
+            home_score: r.homeScore,
+            away_score: r.awayScore,
+            is_forfeit: r.isForfeit,
+            forfeit_winner_team_id: r.forfeitWinnerTeamId,
+            technical_blowout_sealed: r.technicalBlowoutSealed,
+            mvp_player_id: r.mvpPlayerId,
+            incidents: r.incidents,
+            status: targetStatus,
+            submitted_at: nowIso,
+            approved_at: canApprove ? nowIso : null,
+            approved_by: canApprove ? actorUserId : null,
+          },
+          { onConflict: 'match_id' }
+        )
+        .select('id')
+        .single();
+
+      if (!repErr && repData) {
+        savedReports += 1;
+        matchToReportId.set(r.matchId!, repData.id);
+        if (canApprove) {
+          await supabase
+            .from('matches')
+            .update({
+              home_score: r.homeScore,
+              away_score: r.awayScore,
+              status: r.isForfeit ? 'forfeit' : 'completed',
+            })
+            .eq('id', r.matchId!);
+        }
+      }
+    }
+
+    let savedEvents = 0;
+    for (const ev of validEvents) {
+      const reportId =
+        matchToReportId.get(ev.matchId!) ??
+        reports.find((r) => r.match_id === ev.matchId)?.id;
+      if (!reportId) continue;
+
+      const { error: evErr } = await supabase.from('match_events').insert({
+        league_id: leagueId,
+        report_id: reportId,
+        match_id: ev.matchId,
+        team_id: ev.teamId,
+        player_id: ev.playerId,
+        event_type: ev.eventType,
+        minute: ev.minute,
+        counts_for_match_score: ev.countsForMatchScore,
+      });
+      if (!evErr) savedEvents += 1;
+    }
+
+    await recordAuditLog({
+      leagueId,
+      actorUserId,
+      entityType: 'match_report_import',
+      entityId: leagueId,
+      action: 'bulk_import',
+      newData: {
+        file: reportImportFileName,
+        savedReports,
+        savedEvents,
+        status: targetStatus,
+      },
+    });
+
+    setReportImportPreview(null);
+    await loadData();
+    setFeedback({
+      type: 'success',
+      text:
+        targetStatus === 'approved'
+          ? `Importadas ${savedReports} acta(s) aprobadas directamente y ${savedEvents} evento(s). El árbitro asignado mantiene ${refereeEditWindowHours} h para modificaciones con motivo.`
+          : `Importadas ${savedReports} acta(s) enviadas a revisión y ${savedEvents} evento(s).`,
+    });
     setBusy(false);
   }
 
@@ -336,7 +537,20 @@ export function RefereeAndReportsPanel({
       )
     : [];
 
-  const isLockedApproved = activeReport?.status === 'approved' && !canAuditEdit;
+  const baseTs = activeReport?.approved_at ?? activeReport?.submitted_at ?? activeReport?.created_at ?? null;
+  const editDeadline =
+    baseTs && refereeEditWindowHours > 0
+      ? new Date(new Date(baseTs).getTime() + refereeEditWindowHours * 3600 * 1000)
+      : null;
+  const isRefereeEditWindowActive = Boolean(
+    activeReport?.status === 'approved' &&
+      canSubmit &&
+      activeReport.referee_user_id === actorUserId &&
+      editDeadline &&
+      Date.now() <= editDeadline.getTime()
+  );
+  const canModifyApproved = canAuditEdit || isRefereeEditWindowActive;
+  const isLockedApproved = activeReport?.status === 'approved' && !canModifyApproved;
 
   return (
     <div className="form-stack">
@@ -418,6 +632,105 @@ export function RefereeAndReportsPanel({
         </div>
       </div>
 
+      <div className="card form-stack">
+        <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+          <div>
+            <h3>
+              <FileSpreadsheet size={16} /> Carga masiva de Actas, Goles y Tarjetas (Excel / CSV)
+            </h3>
+            <p className="muted" style={{ margin: 0 }}>
+              Sube partidos con su marcador, goleadores, tarjetas amarillas/rojas e incidencias.{' '}
+              {canApprove
+                ? 'Con tu permiso de aprobación se cargan Aprobadadas Directamente.'
+                : 'Se enviarán a la liga para su aprobación.'}
+            </p>
+          </div>
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => downloadMatchReportsTemplateXlsx()}
+            >
+              <Download size={14} /> Descargar plantilla (.xlsx)
+            </button>
+            <label className="btn-primary" style={{ cursor: 'pointer' }}>
+              <Upload size={14} /> Seleccionar archivo
+              <input
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                style={{ display: 'none' }}
+                onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setReportImportFileName(file.name);
+                  setFeedback(null);
+                  const preview = await parseMatchReportsFile(file, {
+                    tournaments,
+                    matchdays,
+                    teams,
+                    matches,
+                    players,
+                    members,
+                  });
+                  setReportImportPreview(preview);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
+        </div>
+
+        {reportImportPreview && (
+          <div className="perm-group form-stack">
+            <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+              <strong>
+                Vista previa ({reportImportFileName}): {reportImportPreview.reports.length}{' '}
+                acta(s) y {reportImportPreview.events.length} evento(s) —{' '}
+                {reportImportPreview.totalErrors} error(es)
+              </strong>
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={busy}
+                  onClick={handleConfirmReportBulkImport}
+                >
+                  {canApprove
+                    ? 'Confirmar e Importar (Aprobado directo)'
+                    : 'Confirmar y Enviar a Liga'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setReportImportPreview(null)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+
+            {reportImportPreview.totalErrors > 0 && (
+              <ul style={{ margin: 0, paddingLeft: '1.1rem', color: '#991b1b' }}>
+                {reportImportPreview.reports
+                  .filter((r) => r.errors.length > 0)
+                  .map((r) => (
+                    <li key={`mr-${r.rowNumber}`}>
+                      Partido fila {r.rowNumber}: {r.errors.join(' ')}
+                    </li>
+                  ))}
+                {reportImportPreview.events
+                  .filter((ev) => ev.errors.length > 0)
+                  .map((ev) => (
+                    <li key={`me-${ev.rowNumber}`}>
+                      Evento fila {ev.rowNumber}: {ev.errors.join(' ')}
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+
       {selectedMatch && (
         <div className="card form-stack">
           <h3>
@@ -425,6 +738,39 @@ export function RefereeAndReportsPanel({
             {teams.find((t) => t.id === selectedMatch.home_team_id)?.name ?? 'Local'} vs{' '}
             {teams.find((t) => t.id === selectedMatch.away_team_id)?.name ?? 'Visitante'}
           </h3>
+
+          {activeReport?.status === 'approved' && (
+            <div className="perm-group">
+              <div className="row-actions">
+                <Clock size={15} />
+                {isRefereeEditWindowActive && editDeadline ? (
+                  <span>
+                    <strong>Ventana de modificación del árbitro activa</strong> hasta el{' '}
+                    <strong>{editDeadline.toLocaleString()}</strong> (configurada en{' '}
+                    {refereeEditWindowHours} h). Para guardar cambios debes indicar el motivo.
+                  </span>
+                ) : canAuditEdit ? (
+                  <span>
+                    <strong>Modo corrección auditada (Directiva/Admin):</strong> cualquier cambio
+                    exige motivo y queda registrado con fecha y hora.
+                  </span>
+                ) : (
+                  <span className="muted">
+                    Acta aprobada y bloqueada.{' '}
+                    {editDeadline
+                      ? `La ventana de modificación del árbitro (${refereeEditWindowHours} h) cerró el ${editDeadline.toLocaleString()}.`
+                      : `La liga configuró 0 h de edición post-aprobación.`}
+                  </span>
+                )}
+              </div>
+              {activeReport.last_edited_at && (
+                <p className="muted" style={{ margin: '0.35rem 0 0 0', fontSize: '0.84rem' }}>
+                  Última modificación: {new Date(activeReport.last_edited_at).toLocaleString()} —
+                  Motivo: <strong>{activeReport.last_edit_reason ?? '—'}</strong>
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="form-grid">
             <label className="field-label">
@@ -540,14 +886,14 @@ export function RefereeAndReportsPanel({
             />
           </label>
 
-          {activeReport?.status === 'approved' && canAuditEdit && (
+          {activeReport?.status === 'approved' && canModifyApproved && (
             <label className="field-label">
-              Motivo obligatorio de corrección auditada
+              Motivo obligatorio de modificación (se guardará con fecha y hora exacta)
               <input
                 className="field-input"
                 value={auditEditReason}
                 onChange={(e) => setAuditEditReason(e.target.value)}
-                placeholder="Explica por qué se corrige un informe ya aprobado"
+                placeholder="Explica por qué modificas el informe aprobado"
               />
             </label>
           )}
@@ -602,14 +948,16 @@ export function RefereeAndReportsPanel({
               </>
             )}
 
-            {activeReport?.status === 'approved' && canAuditEdit && (
+            {activeReport?.status === 'approved' && canModifyApproved && (
               <button
                 type="button"
                 className="btn-primary"
                 disabled={busy}
                 onClick={() => saveReportCore('approved', auditEditReason)}
               >
-                Guardar corrección auditada
+                {isRefereeEditWindowActive && !canAuditEdit
+                  ? 'Guardar modificación del árbitro (con motivo)'
+                  : 'Guardar corrección auditada'}
               </button>
             )}
           </div>

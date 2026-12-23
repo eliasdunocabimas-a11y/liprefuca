@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Calendar, Layers, Plus } from 'lucide-react';
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Calendar, Download, FileSpreadsheet, Layers, Plus, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { recordAuditLog, slugify } from '../lib/audit';
+import {
+  downloadStructureTemplateXlsx,
+  parseStructureImportFile,
+  type StructureImportPreview,
+} from '../lib/structureImport';
 import type { Category, Division, Season, SportsModality } from '../types/database';
 
 interface StructureManagementPanelProps {
@@ -45,6 +50,8 @@ export function StructureManagementPanel({
 
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [importPreview, setImportPreview] = useState<StructureImportPreview | null>(null);
+  const [importFileName, setImportFileName] = useState('');
 
   const loadData = useCallback(async () => {
     if (!supabase || !leagueId) return;
@@ -599,6 +606,184 @@ export function StructureManagementPanel({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {(canManageSeasons || canManageCategories) && (
+        <div className="card form-stack">
+          <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <h3>
+                <FileSpreadsheet size={16} /> Carga masiva de Estructura Deportiva (Excel / CSV)
+              </h3>
+              <p className="muted" style={{ margin: 0 }}>
+                Importa temporadas, categorías y divisiones desde una plantilla Excel con 2 hojas.
+              </p>
+            </div>
+            <div className="row-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => downloadStructureTemplateXlsx()}
+              >
+                <Download size={14} /> Descargar plantilla (.xlsx)
+              </button>
+              <label className="btn-primary" style={{ cursor: 'pointer' }}>
+                <Upload size={14} /> Seleccionar archivo
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  style={{ display: 'none' }}
+                  onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setImportFileName(file.name);
+                    setFeedback(null);
+                    const preview = await parseStructureImportFile(file, modalities);
+                    setImportPreview(preview);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
+          {importPreview && (
+            <div className="perm-group form-stack">
+              <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+                <strong>
+                  Vista previa ({importFileName}): {importPreview.seasons.length} temporada(s),{' '}
+                  {importPreview.categories.length} categoría(s) — {importPreview.totalErrors}{' '}
+                  error(es)
+                </strong>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (!supabase || !importPreview) return;
+                      setBusy(true);
+                      setFeedback(null);
+                      let createdCount = 0;
+
+                      if (canManageSeasons) {
+                        for (const s of importPreview.seasons.filter((r) => r.errors.length === 0)) {
+                          const slug = slugify(s.name);
+                          const { data, error } = await supabase
+                            .from('seasons')
+                            .upsert(
+                              {
+                                league_id: leagueId,
+                                name: s.name,
+                                slug,
+                                start_date: s.startDate,
+                                end_date: s.endDate,
+                                status: s.status,
+                                is_current: s.status === 'active',
+                              },
+                              { onConflict: 'league_id,slug' }
+                            )
+                            .select('id')
+                            .single();
+                          if (!error && data) createdCount += 1;
+                        }
+                      }
+
+                      if (canManageCategories) {
+                        for (const c of importPreview.categories.filter(
+                          (r) => r.errors.length === 0 && r.modalityId
+                        )) {
+                          const slug = slugify(c.name);
+                          const { data: catData, error: catErr } = await supabase
+                            .from('categories')
+                            .upsert(
+                              {
+                                league_id: leagueId,
+                                modality_id: c.modalityId,
+                                name: c.name,
+                                slug,
+                                birth_year_min: c.birthYearMin,
+                                birth_year_max: c.birthYearMax,
+                                players_on_field: c.playersOnField,
+                                match_periods: c.matchPeriods,
+                                period_duration_minutes: c.periodDurationMinutes,
+                                disciplinary_mode: c.disciplinaryMode,
+                                is_active: true,
+                              },
+                              { onConflict: 'league_id,modality_id,slug' }
+                            )
+                            .select('id')
+                            .single();
+
+                          if (!catErr && catData) {
+                            createdCount += 1;
+                            for (const divNameItem of c.divisionsList) {
+                              await supabase.from('divisions').upsert(
+                                {
+                                  league_id: leagueId,
+                                  category_id: catData.id,
+                                  name: divNameItem,
+                                  slug: slugify(divNameItem),
+                                  is_active: true,
+                                },
+                                { onConflict: 'category_id,slug' }
+                              );
+                            }
+                          }
+                        }
+                      }
+
+                      await recordAuditLog({
+                        leagueId,
+                        actorUserId,
+                        entityType: 'structure_import',
+                        entityId: leagueId,
+                        action: 'bulk_import',
+                        newData: { file: importFileName, rows: createdCount },
+                      });
+                      setImportPreview(null);
+                      await loadData();
+                      setFeedback({
+                        type: 'success',
+                        text: `Estructura importada correctamente (${createdCount} registros válidos procesados).`,
+                      });
+                      setBusy(false);
+                    }}
+                  >
+                    Confirmar importación válida
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setImportPreview(null)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+
+              {importPreview.categories.some((c) => c.errors.length > 0) ||
+              importPreview.seasons.some((s) => s.errors.length > 0) ? (
+                <ul style={{ margin: 0, paddingLeft: '1.1rem', color: '#991b1b' }}>
+                  {importPreview.seasons
+                    .filter((s) => s.errors.length > 0)
+                    .map((s) => (
+                      <li key={`s-${s.rowNumber}`}>
+                        Temporada fila {s.rowNumber}: {s.errors.join(' ')}
+                      </li>
+                    ))}
+                  {importPreview.categories
+                    .filter((c) => c.errors.length > 0)
+                    .map((c) => (
+                      <li key={`c-${c.rowNumber}`}>
+                        Categoría fila {c.rowNumber}: {c.errors.join(' ')}
+                      </li>
+                    ))}
+                </ul>
+              ) : null}
+            </div>
+          )}
         </div>
       )}
     </div>

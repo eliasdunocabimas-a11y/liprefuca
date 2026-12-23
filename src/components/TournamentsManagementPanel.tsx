@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Calendar, History, Plus, RefreshCw, Trophy, Users } from 'lucide-react';
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Calendar, Download, FileSpreadsheet, History, Plus, RefreshCw, Trophy, Upload, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { recordAuditLog, slugify } from '../lib/audit';
+import {
+  downloadScheduleTemplateXlsx,
+  parseScheduleImportFile,
+  type ScheduleImportPreview,
+} from '../lib/scheduleImport';
 import {
   generateRoundRobinFixture,
   MATCH_STATUS_LABELS,
@@ -94,6 +99,8 @@ export function TournamentsManagementPanel({
 
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [scheduleImportPreview, setScheduleImportPreview] = useState<ScheduleImportPreview | null>(null);
+  const [scheduleImportFileName, setScheduleImportFileName] = useState('');
 
   const loadBase = useCallback(async () => {
     if (!supabase || !leagueId) return;
@@ -1053,6 +1060,194 @@ export function TournamentsManagementPanel({
                   </ul>
                 </div>
               )}
+
+              <div className="perm-group form-stack">
+                <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+                  <div>
+                    <h4 style={{ margin: 0 }}>
+                      <FileSpreadsheet size={15} /> Carga masiva de Calendario, Partidos y Árbitros (Excel / CSV)
+                    </h4>
+                    <p className="muted" style={{ margin: '0.2rem 0 0 0' }}>
+                      Importa jornadas, partidos, fechas/horas, canchas y árbitro asignado en lote
+                      para este torneo.
+                    </p>
+                  </div>
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => downloadScheduleTemplateXlsx()}
+                    >
+                      <Download size={14} /> Descargar plantilla (.xlsx)
+                    </button>
+                    <label className="btn-primary" style={{ cursor: 'pointer' }}>
+                      <Upload size={14} /> Seleccionar archivo
+                      <input
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        style={{ display: 'none' }}
+                        onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setScheduleImportFileName(file.name);
+                          setFeedback(null);
+                          const preview = await parseScheduleImportFile(file, teams, referees);
+                          setScheduleImportPreview(preview);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {scheduleImportPreview && (
+                  <div className="form-stack">
+                    <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+                      <strong>
+                        Vista previa ({scheduleImportFileName}): {scheduleImportPreview.validCount}{' '}
+                        partido(s) válido(s), {scheduleImportPreview.errorCount} error(es)
+                      </strong>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={busy || scheduleImportPreview.validCount === 0}
+                          onClick={async () => {
+                            if (!supabase || !selectedTournamentId || !scheduleImportPreview) return;
+                            setBusy(true);
+                            setFeedback(null);
+
+                            const validRows = scheduleImportPreview.rows.filter(
+                              (r) => r.errors.length === 0 && r.homeTeamId && r.awayTeamId
+                            );
+
+                            const stageCache = new Map(
+                              stages.map((s) => [s.name.trim().toLowerCase(), s.id])
+                            );
+                            const matchdayCache = new Map(
+                              matchdays.map((md) => [
+                                `${md.stage_id}::${md.matchday_number}`,
+                                md.id,
+                              ])
+                            );
+                            const enrolledTeamIds = new Set(tournamentTeams.map((tt) => tt.team_id));
+
+                            let insertedMatches = 0;
+
+                            for (const row of validRows) {
+                              let stageId = stageCache.get(row.stageName.trim().toLowerCase());
+                              if (!stageId) {
+                                const { data: stData } = await supabase
+                                  .from('tournament_stages')
+                                  .insert({
+                                    league_id: leagueId,
+                                    tournament_id: selectedTournamentId,
+                                    name: row.stageName,
+                                    stage_type: 'groups',
+                                    sort_order: stageCache.size + 1,
+                                  })
+                                  .select('id')
+                                  .single();
+                                if (stData) {
+                                  stageId = stData.id;
+                                  stageCache.set(row.stageName.trim().toLowerCase(), stData.id);
+                                }
+                              }
+                              if (!stageId) continue;
+
+                              for (const teamId of [row.homeTeamId!, row.awayTeamId!]) {
+                                if (!enrolledTeamIds.has(teamId)) {
+                                  await supabase.from('tournament_teams').insert({
+                                    league_id: leagueId,
+                                    tournament_id: selectedTournamentId,
+                                    team_id: teamId,
+                                    group_name: row.groupName || 'Único',
+                                  });
+                                  enrolledTeamIds.add(teamId);
+                                }
+                              }
+
+                              const mdKey = `${stageId}::${row.matchdayNumber}`;
+                              let mdId = matchdayCache.get(mdKey);
+                              if (!mdId) {
+                                const { data: mdData } = await supabase
+                                  .from('matchdays')
+                                  .insert({
+                                    league_id: leagueId,
+                                    tournament_id: selectedTournamentId,
+                                    stage_id: stageId,
+                                    name: row.matchdayName,
+                                    matchday_number: row.matchdayNumber,
+                                  })
+                                  .select('id')
+                                  .single();
+                                if (mdData) {
+                                  mdId = mdData.id;
+                                  matchdayCache.set(mdKey, mdData.id);
+                                }
+                              }
+                              if (!mdId) continue;
+
+                              const { error: mErr } = await supabase.from('matches').insert({
+                                league_id: leagueId,
+                                tournament_id: selectedTournamentId,
+                                stage_id: stageId,
+                                matchday_id: mdId,
+                                home_team_id: row.homeTeamId,
+                                away_team_id: row.awayTeamId,
+                                leg_number: row.legNumber,
+                                scheduled_at: row.scheduledAtIso,
+                                venue: row.venue,
+                                referee_user_id: row.refereeUserId,
+                                status: row.status,
+                              });
+                              if (!mErr) insertedMatches += 1;
+                            }
+
+                            await recordAuditLog({
+                              leagueId,
+                              actorUserId,
+                              entityType: 'tournament_schedule',
+                              entityId: selectedTournamentId,
+                              action: 'bulk_import',
+                              newData: { file: scheduleImportFileName, insertedMatches },
+                            });
+
+                            setScheduleImportPreview(null);
+                            await loadTournamentDetails();
+                            setFeedback({
+                              type: 'success',
+                              text: `Se importaron ${insertedMatches} partido(s) al calendario del torneo.`,
+                            });
+                            setBusy(false);
+                          }}
+                        >
+                          Confirmar importación ({scheduleImportPreview.validCount})
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => setScheduleImportPreview(null)}
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+
+                    {scheduleImportPreview.errorCount > 0 && (
+                      <ul style={{ margin: 0, paddingLeft: '1.1rem', color: '#991b1b' }}>
+                        {scheduleImportPreview.rows
+                          .filter((r) => r.errors.length > 0)
+                          .map((r) => (
+                            <li key={r.rowNumber}>
+                              Fila {r.rowNumber}: {r.errors.join(' ')}
+                            </li>
+                          ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

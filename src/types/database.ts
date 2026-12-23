@@ -13,6 +13,7 @@ export interface League extends PublicLeagueSummary {
   country: string;
   city: string | null;
   is_active: boolean;
+  referee_edit_window_hours?: number;
   created_at: string;
 }
 
@@ -370,6 +371,9 @@ export interface MatchReport {
   approved_at: string | null;
   approved_by: string | null;
   rejection_reason: string | null;
+  last_edit_reason?: string | null;
+  last_edited_at?: string | null;
+  last_edited_by?: string | null;
   created_at: string;
 }
 

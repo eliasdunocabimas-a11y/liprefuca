@@ -255,6 +255,7 @@ export function AdminDashboard({
                 canSubmit={canSubmitReports}
                 canApprove={canApproveReports}
                 canAuditEdit={canAuditEditReports}
+                refereeEditWindowHours={selectedLeague?.referee_edit_window_hours ?? 72}
               />
             )}
 

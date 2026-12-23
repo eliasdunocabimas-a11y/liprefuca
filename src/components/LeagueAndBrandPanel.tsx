@@ -30,6 +30,7 @@ export function LeagueAndBrandPanel({
   const [primaryColor, setPrimaryColor] = useState('#C8102E');
   const [secondaryColor, setSecondaryColor] = useState('#FFFFFF');
   const [isActive, setIsActive] = useState(true);
+  const [refereeEditWindowHours, setRefereeEditWindowHours] = useState('72');
 
   const [newLeagueName, setNewLeagueName] = useState('');
   const [newLeagueShortName, setNewLeagueShortName] = useState('');
@@ -48,6 +49,7 @@ export function LeagueAndBrandPanel({
     setPrimaryColor(selectedLeague.primary_color);
     setSecondaryColor(selectedLeague.secondary_color);
     setIsActive(selectedLeague.is_active);
+    setRefereeEditWindowHours(String(selectedLeague.referee_edit_window_hours ?? 72));
   }, [selectedLeague]);
 
   async function handleSaveLeague(event: FormEvent) {
@@ -64,7 +66,10 @@ export function LeagueAndBrandPanel({
       primary_color: selectedLeague.primary_color,
       secondary_color: selectedLeague.secondary_color,
       is_active: selectedLeague.is_active,
+      referee_edit_window_hours: selectedLeague.referee_edit_window_hours ?? 72,
     };
+
+    const parsedHours = Math.max(0, Math.min(720, Math.round(Number(refereeEditWindowHours) || 0)));
 
     const newData = {
       name: name.trim(),
@@ -74,6 +79,7 @@ export function LeagueAndBrandPanel({
       primary_color: primaryColor,
       secondary_color: secondaryColor,
       is_active: isActive,
+      referee_edit_window_hours: parsedHours,
     };
 
     const { error } = await supabase.from('leagues').update(newData).eq('id', selectedLeague.id);
@@ -275,6 +281,20 @@ export function LeagueAndBrandPanel({
                 />
               </label>
             </div>
+            <label className="field-label">
+              Ventana para que el árbitro edite un acta aprobada (horas)
+              <input
+                type="number"
+                min={0}
+                max={720}
+                className="field-input"
+                value={refereeEditWindowHours}
+                onChange={(e) => setRefereeEditWindowHours(e.target.value)}
+              />
+              <span className="muted" style={{ fontSize: '0.78rem' }}>
+                Por defecto 72 horas (3 días). Coloca 0 para bloquear ediciones del árbitro tras aprobarse.
+              </span>
+            </label>
             <label className="field-inline">
               <input
                 type="checkbox"
