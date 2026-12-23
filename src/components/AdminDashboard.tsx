@@ -1,5 +1,17 @@
-import { useState } from 'react';
-import { LogOut, ShieldCheck } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import {
+  Award,
+  BarChart3,
+  Building2,
+  CalendarDays,
+  ClipboardCheck,
+  FileSearch,
+  Layers,
+  LogOut,
+  ShieldCheck,
+  Users,
+  UserSquare2,
+} from 'lucide-react';
 import type { League, UserProfile } from '../types/database';
 import { LeagueAndBrandPanel } from './LeagueAndBrandPanel';
 import { RbacManagementPanel } from './RbacManagementPanel';
@@ -74,6 +86,67 @@ export function AdminDashboard({
 
   const roleLabel = getRoleNameForLeague(activeId) ?? 'Usuario autenticado (sin perfil asignado aún)';
 
+  const navItems: { id: AdminSection; label: string; visible: boolean; icon: ReactNode }[] = [
+    {
+      id: 'league',
+      label: 'Ligas y Logo',
+      visible: canManageLeague || isSuperAdmin,
+      icon: <Building2 size={16} />,
+    },
+    {
+      id: 'rbac',
+      label: 'Usuarios, Perfiles y Permisos',
+      visible: canManageRoles || canManageMembers,
+      icon: <Users size={16} />,
+    },
+    {
+      id: 'structure',
+      label: 'Estructura Deportiva',
+      visible: canManageSeasons || canManageCategories,
+      icon: <Layers size={16} />,
+    },
+    {
+      id: 'teams',
+      label: 'Equipos',
+      visible: canManageTeams,
+      icon: <Award size={16} />,
+    },
+    {
+      id: 'players',
+      label: 'Jugadores y Carnets',
+      visible: canManagePlayers,
+      icon: <UserSquare2 size={16} />,
+    },
+    {
+      id: 'tournaments',
+      label: 'Torneos y Calendario',
+      visible: canManageTournaments,
+      icon: <CalendarDays size={16} />,
+    },
+    {
+      id: 'referee',
+      label: 'Arbitraje y Actas',
+      visible: canViewAssigned,
+      icon: <ClipboardCheck size={16} />,
+    },
+    {
+      id: 'standings',
+      label: 'Posiciones y Estadísticas',
+      visible: canViewStandings,
+      icon: <BarChart3 size={16} />,
+    },
+    {
+      id: 'audit',
+      label: 'Auditoría',
+      visible: canViewAudit,
+      icon: <FileSearch size={16} />,
+    },
+  ];
+
+  const visibleNavItems = navItems.filter((item) => item.visible);
+  const activeSection: AdminSection =
+    visibleNavItems.find((item) => item.id === section)?.id ?? visibleNavItems[0]?.id ?? 'league';
+
   return (
     <div className="form-stack">
       <section className="card">
@@ -99,173 +172,100 @@ export function AdminDashboard({
             Error al cargar permisos del perfil: {contextError}
           </div>
         )}
-
-        <div className="subnav-tabs" style={{ marginTop: '1rem' }}>
-          {(canManageLeague || isSuperAdmin) && (
-            <button
-              type="button"
-              className={`subtab-btn ${section === 'league' ? 'active' : ''}`}
-              onClick={() => setSection('league')}
-            >
-              Ligas y Logo
-            </button>
-          )}
-          {(canManageRoles || canManageMembers) && (
-            <button
-              type="button"
-              className={`subtab-btn ${section === 'rbac' ? 'active' : ''}`}
-              onClick={() => setSection('rbac')}
-            >
-              Usuarios, Perfiles y Permisos
-            </button>
-          )}
-          {(canManageSeasons || canManageCategories) && (
-            <button
-              type="button"
-              className={`subtab-btn ${section === 'structure' ? 'active' : ''}`}
-              onClick={() => setSection('structure')}
-            >
-              Estructura Deportiva
-            </button>
-          )}
-          {canManageTeams && (
-            <button
-              type="button"
-              className={`subtab-btn ${section === 'teams' ? 'active' : ''}`}
-              onClick={() => setSection('teams')}
-            >
-              Equipos
-            </button>
-          )}
-          {canManagePlayers && (
-            <button
-              type="button"
-              className={`subtab-btn ${section === 'players' ? 'active' : ''}`}
-              onClick={() => setSection('players')}
-            >
-              Jugadores y Carnets
-            </button>
-          )}
-          {canManageTournaments && (
-            <button
-              type="button"
-              className={`subtab-btn ${section === 'tournaments' ? 'active' : ''}`}
-              onClick={() => setSection('tournaments')}
-            >
-              Torneos y Calendario
-            </button>
-          )}
-          {canViewAssigned && (
-            <button
-              type="button"
-              className={`subtab-btn ${section === 'referee' ? 'active' : ''}`}
-              onClick={() => setSection('referee')}
-            >
-              Arbitraje y Actas
-            </button>
-          )}
-          {canViewStandings && (
-            <button
-              type="button"
-              className={`subtab-btn ${section === 'standings' ? 'active' : ''}`}
-              onClick={() => setSection('standings')}
-            >
-              Posiciones y Estadísticas
-            </button>
-          )}
-          {canViewAudit && (
-            <button
-              type="button"
-              className={`subtab-btn ${section === 'audit' ? 'active' : ''}`}
-              onClick={() => setSection('audit')}
-            >
-              Auditoría
-            </button>
-          )}
-        </div>
       </section>
 
-      {!canManageLeague &&
-        !isSuperAdmin &&
-        !canManageRoles &&
-        !canManageMembers &&
-        !canManageSeasons &&
-        !canManageCategories &&
-        !canManageTeams &&
-        !canManagePlayers &&
-        !canManageTournaments &&
-        !canViewAssigned &&
-        !canViewStandings && (
-          <section className="card">
-            <h3>Panel de Usuario</h3>
-            <p className="muted">
-              Tu cuenta está autenticada. Los módulos operativos de arbitraje, ficha de jugador o
-              gestión se habilitarán según los permisos asignados a tu perfil en la liga.
-            </p>
-          </section>
-        )}
+      {visibleNavItems.length === 0 ? (
+        <section className="card">
+          <h3>Panel de Usuario</h3>
+          <p className="muted">
+            Tu cuenta está autenticada. Los módulos operativos de arbitraje, ficha de jugador o
+            gestión se habilitarán según los permisos asignados a tu perfil en la liga.
+          </p>
+        </section>
+      ) : (
+        <div className="admin-layout">
+          <aside className="admin-sidebar card" aria-label="Navegación de módulos">
+            <div className="sidebar-title">Módulos</div>
+            <nav className="sidebar-nav">
+              {visibleNavItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`sidebar-btn ${activeSection === item.id ? 'active' : ''}`}
+                  onClick={() => setSection(item.id)}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </nav>
+          </aside>
 
-      {section === 'league' && (canManageLeague || isSuperAdmin) && profile && (
-        <LeagueAndBrandPanel
-          leagues={leagues}
-          selectedLeague={selectedLeague}
-          onSelectLeague={onSelectLeague}
-          isSuperAdmin={isSuperAdmin}
-          canManageLeague={canManageLeague}
-          actorUserId={profile.id}
-          onUpdated={onUpdated}
-        />
+          <div className="admin-content">
+            {activeSection === 'league' && (canManageLeague || isSuperAdmin) && profile && (
+              <LeagueAndBrandPanel
+                leagues={leagues}
+                selectedLeague={selectedLeague}
+                onSelectLeague={onSelectLeague}
+                isSuperAdmin={isSuperAdmin}
+                canManageLeague={canManageLeague}
+                actorUserId={profile.id}
+                onUpdated={onUpdated}
+              />
+            )}
+
+            {activeSection === 'rbac' && activeId && profile && (canManageRoles || canManageMembers) && (
+              <RbacManagementPanel
+                leagueId={activeId}
+                actorUserId={profile.id}
+                canManageRoles={canManageRoles}
+                canManageMembers={canManageMembers}
+                onChanged={onUpdated}
+              />
+            )}
+
+            {activeSection === 'structure' &&
+              activeId &&
+              profile &&
+              (canManageSeasons || canManageCategories) && (
+                <StructureManagementPanel
+                  leagueId={activeId}
+                  actorUserId={profile.id}
+                  canManageSeasons={canManageSeasons}
+                  canManageCategories={canManageCategories}
+                />
+              )}
+
+            {activeSection === 'teams' && activeId && profile && canManageTeams && (
+              <TeamsManagementPanel leagueId={activeId} actorUserId={profile.id} />
+            )}
+
+            {activeSection === 'players' && selectedLeague && profile && canManagePlayers && (
+              <PlayersManagementPanel league={selectedLeague} actorUserId={profile.id} />
+            )}
+
+            {activeSection === 'tournaments' && activeId && profile && canManageTournaments && (
+              <TournamentsManagementPanel leagueId={activeId} actorUserId={profile.id} />
+            )}
+
+            {activeSection === 'referee' && activeId && profile && canViewAssigned && (
+              <RefereeAndReportsPanel
+                leagueId={activeId}
+                actorUserId={profile.id}
+                canSubmit={canSubmitReports}
+                canApprove={canApproveReports}
+                canAuditEdit={canAuditEditReports}
+              />
+            )}
+
+            {activeSection === 'standings' && activeId && canViewStandings && (
+              <StandingsAndStatsPanel leagueId={activeId} />
+            )}
+
+            {activeSection === 'audit' && activeId && canViewAudit && <AuditPanel leagueId={activeId} />}
+          </div>
+        </div>
       )}
-
-      {section === 'rbac' && activeId && profile && (canManageRoles || canManageMembers) && (
-        <RbacManagementPanel
-          leagueId={activeId}
-          actorUserId={profile.id}
-          canManageRoles={canManageRoles}
-          canManageMembers={canManageMembers}
-          onChanged={onUpdated}
-        />
-      )}
-
-      {section === 'structure' &&
-        activeId &&
-        profile &&
-        (canManageSeasons || canManageCategories) && (
-          <StructureManagementPanel
-            leagueId={activeId}
-            actorUserId={profile.id}
-            canManageSeasons={canManageSeasons}
-            canManageCategories={canManageCategories}
-          />
-        )}
-
-      {section === 'teams' && activeId && profile && canManageTeams && (
-        <TeamsManagementPanel leagueId={activeId} actorUserId={profile.id} />
-      )}
-
-      {section === 'players' && selectedLeague && profile && canManagePlayers && (
-        <PlayersManagementPanel league={selectedLeague} actorUserId={profile.id} />
-      )}
-
-      {section === 'tournaments' && activeId && profile && canManageTournaments && (
-        <TournamentsManagementPanel leagueId={activeId} actorUserId={profile.id} />
-      )}
-
-      {section === 'referee' && activeId && profile && canViewAssigned && (
-        <RefereeAndReportsPanel
-          leagueId={activeId}
-          actorUserId={profile.id}
-          canSubmit={canSubmitReports}
-          canApprove={canApproveReports}
-          canAuditEdit={canAuditEditReports}
-        />
-      )}
-
-      {section === 'standings' && activeId && canViewStandings && (
-        <StandingsAndStatsPanel leagueId={activeId} />
-      )}
-
-      {section === 'audit' && activeId && canViewAudit && <AuditPanel leagueId={activeId} />}
     </div>
   );
 }
