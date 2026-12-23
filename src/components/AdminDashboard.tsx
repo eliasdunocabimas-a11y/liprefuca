@@ -86,7 +86,7 @@ export function AdminDashboard({
               className={`subtab-btn ${section === 'rbac' ? 'active' : ''}`}
               onClick={() => setSection('rbac')}
             >
-              Perfiles y Permisos
+              Usuarios, Perfiles y Permisos
             </button>
           )}
           {(canManageSeasons || canManageCategories) && (

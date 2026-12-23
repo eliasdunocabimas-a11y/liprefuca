@@ -58,6 +58,12 @@ export function App() {
     loadPublicLeagues();
   }, [loadPublicLeagues]);
 
+  useEffect(() => {
+    if (session && !qrTokenFromUrl) {
+      setActiveTab('login');
+    }
+  }, [session, qrTokenFromUrl]);
+
   const activeBrandLeague =
     adminLeagues.find((l) => l.id === selectedLeagueId) ??
     publicLeagues.find((l) => l.id === selectedLeagueId) ??

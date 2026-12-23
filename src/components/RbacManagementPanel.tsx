@@ -7,7 +7,6 @@ import type {
   PermissionItem,
   RoleDefinition,
   RolePermissionLink,
-  UserProfile,
 } from '../types/database';
 
 interface RbacManagementPanelProps {
@@ -34,7 +33,10 @@ export function RbacManagementPanel({
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
 
-  const [lookupEmail, setLookupEmail] = useState('');
+  const [newUserFullName, setNewUserFullName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPhone, setNewUserPhone] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
   const [assignRoleId, setAssignRoleId] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -187,49 +189,34 @@ export function RbacManagementPanel({
     setBusy(true);
     setFeedback(null);
 
-    const normalizedEmail = lookupEmail.trim().toLowerCase();
-    const { data: userRow, error: userErr } = await supabase
-      .from('user_profiles')
-      .select('id, full_name, email')
-      .ilike('email', normalizedEmail)
-      .maybeSingle();
-
-    if (userErr || !userRow) {
-      setFeedback({
-        type: 'error',
-        text: userErr?.message ?? 'No se encontró un usuario registrado con ese correo.',
-      });
-      setBusy(false);
-      return;
-    }
-
-    const foundUser = userRow as Pick<UserProfile, 'id' | 'full_name' | 'email'>;
-    const { error: upsertErr } = await supabase.from('league_members').upsert(
-      {
-        league_id: leagueId,
-        user_id: foundUser.id,
-        role_id: assignRoleId,
-        status: 'active',
-        assigned_by: actorUserId,
-      },
-      { onConflict: 'league_id,user_id' }
-    );
-
-    if (upsertErr) {
-      setFeedback({ type: 'error', text: upsertErr.message });
-    } else {
-      await recordAuditLog({
+    const { data, error } = await supabase.functions.invoke('manage-league-user', {
+      body: {
         leagueId,
-        actorUserId,
-        entityType: 'league_member',
-        entityId: foundUser.id,
-        action: 'assign_role',
-        newData: { email: foundUser.email, role_id: assignRoleId },
-      });
-      setLookupEmail('');
+        roleId: assignRoleId,
+        fullName: newUserFullName.trim(),
+        email: newUserEmail.trim().toLowerCase(),
+        phone: newUserPhone.trim() || undefined,
+        password: newUserPassword.trim() || undefined,
+      },
+    });
+
+    const fnError =
+      error?.message ??
+      (data && typeof data === 'object' && 'error' in data ? String(data.error) : null);
+
+    if (fnError) {
+      setFeedback({ type: 'error', text: fnError });
+    } else {
+      setNewUserFullName('');
+      setNewUserEmail('');
+      setNewUserPhone('');
+      setNewUserPassword('');
       await loadData();
       await onChanged();
-      setFeedback({ type: 'success', text: `Perfil asignado a ${foundUser.full_name}.` });
+      setFeedback({
+        type: 'success',
+        text: 'Usuario creado/asignado correctamente con su perfil de acceso.',
+      });
     }
     setBusy(false);
   }
@@ -383,18 +370,52 @@ export function RbacManagementPanel({
       {canManageMembers && (
         <div className="card form-stack">
           <h3>
-            <UserPlus size={16} /> Asignación de usuarios a perfiles
+            <UserPlus size={16} /> Crear cuenta de acceso y asignar perfil
           </h3>
+          <p className="muted">
+            Crea usuarios para directivos, administradores, árbitros o jugadores directamente desde
+            aquí. Si indicas una contraseña inicial (mín. 6 caracteres) podrá ingresar de inmediato;
+            si la dejas vacía se enviará invitación por correo o se asignará si ya existe.
+          </p>
           <form className="form-grid" onSubmit={handleAssignMember}>
             <label className="field-label">
-              Correo del usuario registrado
+              Nombre completo
+              <input
+                className="field-input"
+                value={newUserFullName}
+                onChange={(e) => setNewUserFullName(e.target.value)}
+                placeholder="Ej. Carlos Pérez"
+                required
+              />
+            </label>
+            <label className="field-label">
+              Correo electrónico
               <input
                 type="email"
                 className="field-input"
-                value={lookupEmail}
-                onChange={(e) => setLookupEmail(e.target.value)}
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
                 placeholder="usuario@correo.com"
                 required
+              />
+            </label>
+            <label className="field-label">
+              Teléfono (opcional)
+              <input
+                className="field-input"
+                value={newUserPhone}
+                onChange={(e) => setNewUserPhone(e.target.value)}
+                placeholder="0414-0000000"
+              />
+            </label>
+            <label className="field-label">
+              Contraseña inicial (opcional)
+              <input
+                type="password"
+                className="field-input"
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+                placeholder="Mín. 6 caracteres"
               />
             </label>
             <label className="field-label">
@@ -416,7 +437,7 @@ export function RbacManagementPanel({
             </label>
             <div style={{ display: 'flex', alignItems: 'flex-end' }}>
               <button type="submit" className="btn-primary" disabled={busy}>
-                Asignar perfil
+                Crear / Asignar acceso
               </button>
             </div>
           </form>

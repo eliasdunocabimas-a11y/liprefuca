@@ -63,7 +63,7 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
 
     expect(screen.getByText('Super Admin de Plataforma')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ligas y Logo' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Perfiles y Permisos' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Usuarios, Perfiles y Permisos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Estructura Deportiva' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Equipos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Jugadores y Carnets' })).toBeInTheDocument();
@@ -75,8 +75,9 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Jugadores y Carnets' }));
     expect(screen.getByText(/Registrar jugador manualmente/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Perfiles y Permisos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Usuarios, Perfiles y Permisos' }));
     expect(screen.getByText(/Perfiles configurables de la liga/i)).toBeInTheDocument();
+    expect(screen.getByText(/Crear cuenta de acceso y asignar perfil/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Estructura Deportiva' }));
     expect(screen.getByText(/Categorías y Divisiones configurables/i)).toBeInTheDocument();
@@ -106,7 +107,9 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Ligas y Logo' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Perfiles y Permisos' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Usuarios, Perfiles y Permisos' })
+    ).not.toBeInTheDocument();
     expect(screen.getByText(/Panel de Usuario/i)).toBeInTheDocument();
   });
 });
