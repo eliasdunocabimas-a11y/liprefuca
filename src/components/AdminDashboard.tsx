@@ -7,9 +7,20 @@ import { StructureManagementPanel } from './StructureManagementPanel';
 import { TeamsManagementPanel } from './TeamsManagementPanel';
 import { PlayersManagementPanel } from './PlayersManagementPanel';
 import { TournamentsManagementPanel } from './TournamentsManagementPanel';
+import { RefereeAndReportsPanel } from './RefereeAndReportsPanel';
+import { StandingsAndStatsPanel } from './StandingsAndStatsPanel';
 import { AuditPanel } from './AuditPanel';
 
-type AdminSection = 'league' | 'rbac' | 'structure' | 'teams' | 'players' | 'tournaments' | 'audit';
+type AdminSection =
+  | 'league'
+  | 'rbac'
+  | 'structure'
+  | 'teams'
+  | 'players'
+  | 'tournaments'
+  | 'referee'
+  | 'standings'
+  | 'audit';
 
 interface AdminDashboardProps {
   profile: UserProfile | null;
@@ -50,6 +61,15 @@ export function AdminDashboard({
   const canManageTeams = hasPermission(activeId, 'teams.manage');
   const canManagePlayers = hasPermission(activeId, 'players.manage');
   const canManageTournaments = hasPermission(activeId, 'tournaments.manage');
+  const canViewAssigned =
+    hasPermission(activeId, 'matches.view_assigned') ||
+    hasPermission(activeId, 'reports.submit') ||
+    hasPermission(activeId, 'reports.approve');
+  const canSubmitReports = hasPermission(activeId, 'reports.submit');
+  const canApproveReports = hasPermission(activeId, 'reports.approve');
+  const canAuditEditReports = hasPermission(activeId, 'reports.audit_edit');
+  const canViewStandings =
+    hasPermission(activeId, 'reports.view_approved') || canApproveReports || canManageTournaments;
   const canViewAudit = hasPermission(activeId, 'audit.view');
 
   const roleLabel = getRoleNameForLeague(activeId) ?? 'Usuario autenticado (sin perfil asignado aún)';
@@ -135,6 +155,24 @@ export function AdminDashboard({
               Torneos y Calendario
             </button>
           )}
+          {canViewAssigned && (
+            <button
+              type="button"
+              className={`subtab-btn ${section === 'referee' ? 'active' : ''}`}
+              onClick={() => setSection('referee')}
+            >
+              Arbitraje y Actas
+            </button>
+          )}
+          {canViewStandings && (
+            <button
+              type="button"
+              className={`subtab-btn ${section === 'standings' ? 'active' : ''}`}
+              onClick={() => setSection('standings')}
+            >
+              Posiciones y Estadísticas
+            </button>
+          )}
           {canViewAudit && (
             <button
               type="button"
@@ -155,7 +193,9 @@ export function AdminDashboard({
         !canManageCategories &&
         !canManageTeams &&
         !canManagePlayers &&
-        !canManageTournaments && (
+        !canManageTournaments &&
+        !canViewAssigned &&
+        !canViewStandings && (
           <section className="card">
             <h3>Panel de Usuario</h3>
             <p className="muted">
@@ -209,6 +249,20 @@ export function AdminDashboard({
 
       {section === 'tournaments' && activeId && profile && canManageTournaments && (
         <TournamentsManagementPanel leagueId={activeId} actorUserId={profile.id} />
+      )}
+
+      {section === 'referee' && activeId && profile && canViewAssigned && (
+        <RefereeAndReportsPanel
+          leagueId={activeId}
+          actorUserId={profile.id}
+          canSubmit={canSubmitReports}
+          canApprove={canApproveReports}
+          canAuditEdit={canAuditEditReports}
+        />
+      )}
+
+      {section === 'standings' && activeId && canViewStandings && (
+        <StandingsAndStatsPanel leagueId={activeId} />
       )}
 
       {section === 'audit' && activeId && canViewAudit && <AuditPanel leagueId={activeId} />}

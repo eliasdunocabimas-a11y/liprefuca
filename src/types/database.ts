@@ -340,6 +340,64 @@ export interface MatchScheduleHistory {
   created_at: string;
 }
 
+export type MatchReportStatus = 'draft' | 'submitted' | 'approved' | 'rejected';
+export type MatchEventType =
+  | 'goal'
+  | 'own_goal'
+  | 'yellow_card'
+  | 'second_yellow'
+  | 'red_card'
+  | 'goalkeeper_appearance';
+
+export interface MatchReport {
+  id: string;
+  league_id: string;
+  tournament_id: string;
+  match_id: string;
+  referee_user_id: string | null;
+  assistant_referees: string | null;
+  home_coach_name: string | null;
+  away_coach_name: string | null;
+  home_score: number;
+  away_score: number;
+  is_forfeit: boolean;
+  forfeit_winner_team_id: string | null;
+  technical_blowout_sealed: boolean;
+  mvp_player_id: string | null;
+  incidents: string | null;
+  status: MatchReportStatus;
+  submitted_at: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+}
+
+export interface MatchEvent {
+  id: string;
+  league_id: string;
+  report_id: string;
+  match_id: string;
+  team_id: string;
+  player_id: string | null;
+  event_type: MatchEventType;
+  minute: number | null;
+  counts_for_match_score: boolean;
+  notes: string | null;
+}
+
+export interface MatchReportAudit {
+  id: string;
+  league_id: string;
+  report_id: string;
+  match_id: string;
+  edited_by: string | null;
+  reason: string;
+  old_snapshot: Record<string, unknown>;
+  new_snapshot: Record<string, unknown>;
+  created_at: string;
+}
+
 export interface AuditLogEntry {
   id: string;
   league_id: string | null;

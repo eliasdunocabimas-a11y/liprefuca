@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Trophy, Layers, Calendar, QrCode } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { CarnetVerifyView } from './CarnetVerifyView';
+import { StandingsAndStatsPanel } from './StandingsAndStatsPanel';
 import { MATCH_STATUS_LABELS } from '../lib/scheduleGenerator';
 import type {
   Category,
@@ -400,6 +401,10 @@ export function PortalPublico({
             </div>
           )}
         </section>
+      )}
+
+      {selectedLeagueId && (
+        <StandingsAndStatsPanel leagueId={selectedLeagueId} includePlayerNames={false} />
       )}
     </div>
   );
