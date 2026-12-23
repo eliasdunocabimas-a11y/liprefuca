@@ -7,18 +7,98 @@ vi.mock('./lib/supabase', () => ({
 }));
 
 import { App } from './App';
+import { AdminDashboard } from './components/AdminDashboard';
+import type { League, UserProfile } from './types/database';
 
-describe('App Etapa 0 smoke test', () => {
-  it('muestra la identidad LIPRE FUCA y el portal público sin requerir login', () => {
+const sampleLeague: League = {
+  id: '11111111-1111-1111-1111-111111111111',
+  name: 'Liga Premier de Fútbol de Cabimas',
+  short_name: 'LIPRE FUCA',
+  slug: 'lipre-fuca',
+  rif: 'J-00040340906',
+  country: 'Venezuela',
+  city: 'Cabimas - Zulia',
+  logo_url: null,
+  primary_color: '#C8102E',
+  secondary_color: '#FFFFFF',
+  is_active: true,
+  created_at: '2026-12-15T00:00:00Z',
+};
+
+describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
+  it('muestra el Portal Público sin requerir inicio de sesión', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'LIPRE FUCA' })).toBeInTheDocument();
     expect(screen.getByText(/Portal Público \(Aficionados — sin registro\)/i)).toBeInTheDocument();
   });
 
-  it('permite cambiar a la vista de acceso autenticado', () => {
+  it('muestra el formulario de inicio de sesión para usuarios autenticados', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Acceso Usuarios/i }));
     expect(screen.getByRole('heading', { name: /Iniciar sesión/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Correo electrónico/i)).toBeInTheDocument();
+  });
+
+  it('habilita pestañas de gestión para Super Admin y permite navegar entre ellas', () => {
+    const superProfile: UserProfile = {
+      id: '22222222-2222-2222-2222-222222222222',
+      full_name: 'Directivo Super Admin',
+      email: 'directiva@liprefuca.test',
+      phone: null,
+      is_platform_super_admin: true,
+    };
+
+    render(
+      <AdminDashboard
+        profile={superProfile}
+        userEmail={superProfile.email ?? undefined}
+        leagues={[sampleLeague]}
+        selectedLeagueId={sampleLeague.id}
+        onSelectLeague={vi.fn()}
+        hasPermission={() => true}
+        getRoleNameForLeague={() => 'Super Admin de Plataforma'}
+        onUpdated={vi.fn(async () => {})}
+        onSignOut={vi.fn(async () => {})}
+      />
+    );
+
+    expect(screen.getByText('Super Admin de Plataforma')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ligas y Logo' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Perfiles y Permisos' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Estructura Deportiva' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Auditoría' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Perfiles y Permisos' }));
+    expect(screen.getByText(/Perfiles configurables de la liga/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Estructura Deportiva' }));
+    expect(screen.getByText(/Categorías y Divisiones configurables/i)).toBeInTheDocument();
+  });
+
+  it('oculta pestañas administrativas cuando el usuario no tiene permisos asignados', () => {
+    const playerProfile: UserProfile = {
+      id: '33333333-3333-3333-3333-333333333333',
+      full_name: 'Jugador Prueba',
+      email: 'jugador@liprefuca.test',
+      phone: null,
+      is_platform_super_admin: false,
+    };
+
+    render(
+      <AdminDashboard
+        profile={playerProfile}
+        userEmail={playerProfile.email ?? undefined}
+        leagues={[sampleLeague]}
+        selectedLeagueId={sampleLeague.id}
+        onSelectLeague={vi.fn()}
+        hasPermission={() => false}
+        getRoleNameForLeague={() => 'Jugador'}
+        onUpdated={vi.fn(async () => {})}
+        onSignOut={vi.fn(async () => {})}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Ligas y Logo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Perfiles y Permisos' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Panel de Usuario/i)).toBeInTheDocument();
   });
 });

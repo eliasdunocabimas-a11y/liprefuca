@@ -1,67 +1,72 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { ShieldCheck, Trophy, Users, LogIn, LogOut } from 'lucide-react';
-import type { Session } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { LogIn } from 'lucide-react';
+import { supabase } from './lib/supabase';
+import { useAuthAndPermissions } from './hooks/useAuthAndPermissions';
+import { PortalPublico } from './components/PortalPublico';
+import { AdminDashboard } from './components/AdminDashboard';
 import type { PublicLeagueSummary } from './types/database';
 
 type ActiveTab = 'public' | 'login';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('public');
-  const [leagues, setLeagues] = useState<PublicLeagueSummary[]>([]);
-  const [loadingLeagues, setLoadingLeagues] = useState<boolean>(false);
+  const [publicLeagues, setPublicLeagues] = useState<PublicLeagueSummary[]>([]);
+  const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null);
+  const [loadingLeagues, setLoadingLeagues] = useState(false);
   const [leagueError, setLeagueError] = useState<string | null>(null);
 
-  const [session, setSession] = useState<Session | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
 
-  const activeLeague = leagues[0] ?? null;
+  const {
+    session,
+    profile,
+    leagues: adminLeagues,
+    hasPermission,
+    getRoleNameForLeague,
+    refreshContext,
+  } = useAuthAndPermissions();
 
-  useEffect(() => {
+  const loadPublicLeagues = useCallback(async () => {
     if (!supabase) return;
-
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session ?? null);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!supabase) return;
-    let cancelled = false;
     setLoadingLeagues(true);
     setLeagueError(null);
 
-    supabase
+    const { data, error } = await supabase
       .from('public_leagues')
       .select('id, name, short_name, slug, logo_url, primary_color, secondary_color')
-      .order('name', { ascending: true })
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          setLeagueError(error.message);
-        } else {
-          setLeagues((data as PublicLeagueSummary[]) ?? []);
-        }
-        setLoadingLeagues(false);
-      });
+      .order('name', { ascending: true });
 
-    return () => {
-      cancelled = true;
-    };
+    if (error) {
+      setLeagueError(error.message);
+    } else {
+      const list = (data as PublicLeagueSummary[]) ?? [];
+      setPublicLeagues(list);
+      setSelectedLeagueId((prev) => prev ?? list[0]?.id ?? null);
+    }
+    setLoadingLeagues(false);
   }, []);
+
+  useEffect(() => {
+    loadPublicLeagues();
+  }, [loadPublicLeagues]);
+
+  const activeBrandLeague =
+    adminLeagues.find((l) => l.id === selectedLeagueId) ??
+    publicLeagues.find((l) => l.id === selectedLeagueId) ??
+    publicLeagues[0] ??
+    null;
+
+  useEffect(() => {
+    if (!activeBrandLeague) return;
+    document.documentElement.style.setProperty('--brand-primary', activeBrandLeague.primary_color);
+    document.documentElement.style.setProperty(
+      '--brand-secondary',
+      activeBrandLeague.secondary_color
+    );
+  }, [activeBrandLeague]);
 
   async function handleSignIn(event: FormEvent) {
     event.preventDefault();
@@ -80,21 +85,28 @@ export function App() {
     await supabase.auth.signOut();
   }
 
+  async function handleGlobalRefresh() {
+    await Promise.all([loadPublicLeagues(), refreshContext()]);
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="brand-block">
           <div className="logo-placeholder" aria-label="Logo oficial de la liga">
-            {activeLeague?.logo_url ? (
-              <img src={activeLeague.logo_url} alt={`Logo ${activeLeague.short_name}`} />
+            {activeBrandLeague?.logo_url ? (
+              <img
+                src={activeBrandLeague.logo_url}
+                alt={`Logo ${activeBrandLeague.short_name}`}
+              />
             ) : (
               <span>LF</span>
             )}
           </div>
           <div>
-            <h1 className="brand-title">{activeLeague?.short_name ?? 'LIPRE FUCA'}</h1>
+            <h1 className="brand-title">{activeBrandLeague?.short_name ?? 'LIPRE FUCA'}</h1>
             <p className="brand-subtitle">
-              {activeLeague?.name ?? 'Plataforma Multi-Liga — Fútbol de Campo y Fútbol Sala'}
+              {activeBrandLeague?.name ?? 'Plataforma Multi-Liga — Fútbol de Campo y Fútbol Sala'}
             </p>
           </div>
         </div>
@@ -112,124 +124,69 @@ export function App() {
             className={`tab-btn ${activeTab === 'login' ? 'active' : ''}`}
             onClick={() => setActiveTab('login')}
           >
-            {session ? 'Mi Sesión' : 'Acceso Usuarios'}
+            {session ? 'Panel de Gestión' : 'Acceso Usuarios'}
           </button>
         </nav>
       </header>
 
       <main className="main-content">
         {activeTab === 'public' ? (
-          <section className="card">
-            <span className="badge">
-              <Trophy size={14} /> Portal Público (Aficionados — sin registro)
-            </span>
-            <h2>Ligas Activas en la Plataforma</h2>
-            <p className="muted">
-              Entorno base de Etapa 0 conectado a Supabase con aislamiento multi-liga y colores
-              institucionales rojo y blanco configurables.
-            </p>
-
-            {!isSupabaseConfigured && (
-              <div className="error-banner">
-                Variables de entorno de Supabase no configuradas en este entorno local.
-              </div>
-            )}
-
-            {leagueError && <div className="error-banner">{leagueError}</div>}
-
-            {loadingLeagues ? (
-              <p className="muted">Cargando ligas...</p>
-            ) : (
-              <div className="grid-cards">
-                {leagues.map((league) => (
-                  <article key={league.id} className="card">
-                    <div className="brand-block">
-                      <div className="logo-placeholder">
-                        {league.logo_url ? (
-                          <img src={league.logo_url} alt={`Escudo ${league.short_name}`} />
-                        ) : (
-                          <span>{league.short_name.slice(0, 2)}</span>
-                        )}
-                      </div>
-                      <div>
-                        <strong>{league.short_name}</strong>
-                        <div className="muted">{league.name}</div>
-                      </div>
-                    </div>
-                  </article>
-                ))}
-                {leagues.length === 0 && !leagueError && isSupabaseConfigured && (
-                  <p className="muted">No hay ligas públicas registradas todavía.</p>
-                )}
-              </div>
-            )}
-
-            <div className="grid-cards">
-              <div className="card">
-                <ShieldCheck size={18} color="var(--brand-primary)" />
-                <h3>Seguridad y RLS Multi-Liga</h3>
-                <p className="muted">
-                  Aislamiento de datos por liga, perfiles dinámicos con permisos granulares y
-                  auditoría administrativa en base de datos.
-                </p>
-              </div>
-              <div className="card">
-                <Users size={18} color="var(--brand-primary)" />
-                <h3>Acceso por Perfil</h3>
-                <p className="muted">
-                  Super usuario, directivos, administradores, árbitros y jugadores ingresan con
-                  sesión autenticada; aficionados consultan sin registro.
-                </p>
-              </div>
-            </div>
-          </section>
+          <PortalPublico
+            leagues={publicLeagues}
+            selectedLeagueId={selectedLeagueId}
+            onSelectLeague={setSelectedLeagueId}
+            loadingLeagues={loadingLeagues}
+            leagueError={leagueError}
+          />
+        ) : session ? (
+          <AdminDashboard
+            profile={profile}
+            userEmail={session.user.email}
+            leagues={adminLeagues}
+            selectedLeagueId={selectedLeagueId}
+            onSelectLeague={setSelectedLeagueId}
+            hasPermission={hasPermission}
+            getRoleNameForLeague={getRoleNameForLeague}
+            onUpdated={handleGlobalRefresh}
+            onSignOut={handleSignOut}
+          />
         ) : (
           <section className="card">
             <span className="badge">
               <LogIn size={14} /> Acceso Autenticado
             </span>
-            {session ? (
-              <div>
-                <h2>Sesión activa</h2>
-                <p className="muted">Usuario conectado: {session.user.email}</p>
-                <button type="button" className="btn-secondary" onClick={handleSignOut}>
-                  <LogOut size={15} /> Cerrar sesión
-                </button>
-              </div>
-            ) : (
-              <form className="form-stack" onSubmit={handleSignIn}>
-                <h2>Iniciar sesión</h2>
-                <p className="muted">
-                  Exclusivo para Super Usuario, Directivos, Administradores, Árbitros y Jugadores.
-                </p>
-                {authError && <div className="error-banner">{authError}</div>}
-                <label className="field-label">
-                  Correo electrónico
-                  <input
-                    type="email"
-                    className="field-input"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    autoComplete="email"
-                  />
-                </label>
-                <label className="field-label">
-                  Contraseña
-                  <input
-                    type="password"
-                    className="field-input"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    autoComplete="current-password"
-                  />
-                </label>
-                <button type="submit" className="btn-primary" disabled={authLoading}>
-                  {authLoading ? 'Ingresando...' : 'Ingresar'}
-                </button>
-              </form>
-            )}
+            <form className="form-stack" style={{ maxWidth: 420 }} onSubmit={handleSignIn}>
+              <h2>Iniciar sesión</h2>
+              <p className="muted">
+                Exclusivo para Super Usuario, Directivos, Administradores, Árbitros y Jugadores.
+              </p>
+              {authError && <div className="error-banner">{authError}</div>}
+              <label className="field-label">
+                Correo electrónico
+                <input
+                  type="email"
+                  className="field-input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoComplete="email"
+                />
+              </label>
+              <label className="field-label">
+                Contraseña
+                <input
+                  type="password"
+                  className="field-input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                />
+              </label>
+              <button type="submit" className="btn-primary" disabled={authLoading}>
+                {authLoading ? 'Ingresando...' : 'Ingresar'}
+              </button>
+            </form>
           </section>
         )}
       </main>

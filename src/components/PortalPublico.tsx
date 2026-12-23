@@ -1,0 +1,243 @@
+import { useEffect, useState } from 'react';
+import { Trophy, Layers, Calendar } from 'lucide-react';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import type {
+  Category,
+  Division,
+  PublicLeagueSummary,
+  Season,
+  SportsModality,
+} from '../types/database';
+
+interface PortalPublicoProps {
+  leagues: PublicLeagueSummary[];
+  selectedLeagueId: string | null;
+  onSelectLeague: (leagueId: string) => void;
+  loadingLeagues: boolean;
+  leagueError: string | null;
+}
+
+export function PortalPublico({
+  leagues,
+  selectedLeagueId,
+  onSelectLeague,
+  loadingLeagues,
+  leagueError,
+}: PortalPublicoProps) {
+  const [modalities, setModalities] = useState<SportsModality[]>([]);
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [divisions, setDivisions] = useState<Division[]>([]);
+  const [loadingDetails, setLoadingDetails] = useState(false);
+
+  useEffect(() => {
+    if (!supabase || !selectedLeagueId) {
+      setModalities([]);
+      setSeasons([]);
+      setCategories([]);
+      setDivisions([]);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingDetails(true);
+
+    Promise.all([
+      supabase
+        .from('sports_modalities')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .eq('is_active', true)
+        .order('name'),
+      supabase
+        .from('seasons')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .in('status', ['active', 'finished'])
+        .order('start_date', { ascending: false }),
+      supabase
+        .from('categories')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .eq('is_active', true)
+        .order('sort_order'),
+      supabase
+        .from('divisions')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .eq('is_active', true)
+        .order('sort_order'),
+    ]).then(([modRes, seaRes, catRes, divRes]) => {
+      if (cancelled) return;
+      setModalities((modRes.data as SportsModality[]) ?? []);
+      setSeasons((seaRes.data as Season[]) ?? []);
+      setCategories((catRes.data as Category[]) ?? []);
+      setDivisions((divRes.data as Division[]) ?? []);
+      setLoadingDetails(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedLeagueId]);
+
+  return (
+    <div className="form-stack">
+      <section className="card">
+        <span className="badge">
+          <Trophy size={14} /> Portal Público (Aficionados — sin registro)
+        </span>
+        <h2>Ligas Activas</h2>
+        <p className="muted">
+          Selecciona una liga para consultar sus temporadas, modalidades, categorías y divisiones
+          vigentes.
+        </p>
+
+        {!isSupabaseConfigured && (
+          <div className="error-banner">
+            Variables de entorno de Supabase no configuradas en este entorno local.
+          </div>
+        )}
+
+        {leagueError && <div className="error-banner">{leagueError}</div>}
+
+        {loadingLeagues ? (
+          <p className="muted">Cargando ligas...</p>
+        ) : (
+          <div className="grid-cards">
+            {leagues.map((league) => {
+              const isSelected = league.id === selectedLeagueId;
+              return (
+                <button
+                  key={league.id}
+                  type="button"
+                  onClick={() => onSelectLeague(league.id)}
+                  className="card"
+                  style={{
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    borderColor: isSelected ? 'var(--brand-primary)' : 'var(--border-subtle)',
+                    borderWidth: isSelected ? '2px' : '1px',
+                  }}
+                >
+                  <div className="brand-block">
+                    <div className="logo-placeholder">
+                      {league.logo_url ? (
+                        <img src={league.logo_url} alt={`Logo ${league.short_name}`} />
+                      ) : (
+                        <span>{league.short_name.slice(0, 2)}</span>
+                      )}
+                    </div>
+                    <div>
+                      <strong>{league.short_name}</strong>
+                      <div className="muted">{league.name}</div>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {selectedLeagueId && (
+        <section className="card">
+          <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <span className="badge">
+                <Layers size={14} /> Estructura de Competición
+              </span>
+              <h3 style={{ marginBottom: '0.25rem' }}>Modalidades, Temporadas y Categorías</h3>
+            </div>
+          </div>
+
+          {loadingDetails ? (
+            <p className="muted">Cargando estructura deportiva...</p>
+          ) : (
+            <div className="form-stack">
+              <div className="grid-two">
+                <div className="perm-group">
+                  <h4>
+                    <Calendar size={14} /> Temporadas activas
+                  </h4>
+                  {seasons.length === 0 ? (
+                    <p className="muted">Sin temporadas publicadas todavía.</p>
+                  ) : (
+                    seasons.map((season) => (
+                      <div key={season.id} className="row-actions">
+                        <strong>{season.name}</strong>
+                        {season.is_current && <span className="badge">Actual</span>}
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="perm-group">
+                  <h4>Modalidades habilitadas</h4>
+                  {modalities.length === 0 ? (
+                    <p className="muted">Sin modalidades configuradas.</p>
+                  ) : (
+                    <div className="row-actions">
+                      {modalities.map((mod) => (
+                        <span key={mod.id} className="badge-neutral">
+                          {mod.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {categories.length > 0 && (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Categoría</th>
+                        <th>Modalidad</th>
+                        <th>Años</th>
+                        <th>Cancha</th>
+                        <th>Tiempo</th>
+                        <th>Divisiones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {categories.map((cat) => {
+                        const mod = modalities.find((m) => m.id === cat.modality_id);
+                        const catDivs = divisions.filter((d) => d.category_id === cat.id);
+                        return (
+                          <tr key={cat.id}>
+                            <td>
+                              <strong>{cat.name}</strong>
+                            </td>
+                            <td>{mod?.name ?? '—'}</td>
+                            <td>
+                              {cat.birth_year_min || cat.birth_year_max
+                                ? `${cat.birth_year_min ?? '≤'} - ${cat.birth_year_max ?? '≥'}`
+                                : 'Configurable'}
+                            </td>
+                            <td>{cat.players_on_field ? `${cat.players_on_field} vs ${cat.players_on_field}` : '—'}</td>
+                            <td>
+                              {cat.period_duration_minutes
+                                ? `${cat.match_periods} × ${cat.period_duration_minutes}'`
+                                : '—'}
+                            </td>
+                            <td>
+                              {catDivs.length > 0
+                                ? catDivs.map((d) => d.name).join(', ')
+                                : 'Sin divisiones'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
