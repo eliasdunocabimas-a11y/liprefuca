@@ -72,7 +72,11 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
     expect(screen.getByRole('button', { name: 'Disciplina y Multas' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Traspasos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Posiciones y Estadísticas' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reportes PDF / Excel' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Auditoría' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reportes PDF / Excel' }));
+    expect(screen.getByText(/Catálogo Oficial de Reportes PDF y Excel/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Arbitraje y Actas' }));
     expect(screen.getByText(/Partidos Asignados, Actas y Resultados Aprobados/i)).toBeInTheDocument();
@@ -130,6 +134,32 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
     expect(
       screen.queryByRole('button', { name: 'Usuarios, Perfiles y Permisos' })
     ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mi Portal (Jugador)' })).toBeInTheDocument();
+  });
+
+  it('muestra el mensaje base cuando no tiene perfil asignado ni permisos', () => {
+    const guestProfile: UserProfile = {
+      id: '44444444-4444-4444-4444-444444444444',
+      full_name: 'Sin Perfil',
+      email: 'sinperfil@liprefuca.test',
+      phone: null,
+      is_platform_super_admin: false,
+    };
+
+    render(
+      <AdminDashboard
+        profile={guestProfile}
+        userEmail={guestProfile.email ?? undefined}
+        leagues={[sampleLeague]}
+        selectedLeagueId={sampleLeague.id}
+        onSelectLeague={vi.fn()}
+        hasPermission={() => false}
+        getRoleNameForLeague={() => null}
+        onUpdated={vi.fn(async () => {})}
+        onSignOut={vi.fn(async () => {})}
+      />
+    );
+
     expect(screen.getByText(/Panel de Usuario/i)).toBeInTheDocument();
   });
 });

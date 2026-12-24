@@ -17,6 +17,7 @@ import { recordAuditLog } from '../lib/audit';
 import { MATCH_STATUS_LABELS } from '../lib/scheduleGenerator';
 import { evaluatePlayerEligibility } from '../lib/disciplineEngine';
 import { syncDisciplineForLeague } from '../lib/disciplineService';
+import { generateMatchReportPdf } from '../lib/reportsExport';
 import {
   downloadMatchReportsTemplateXlsx,
   parseMatchReportsFile,
@@ -983,6 +984,36 @@ export function RefereeAndReportsPanel({
                 {isRefereeEditWindowActive && !canAuditEdit
                   ? 'Guardar modificación del árbitro (con motivo)'
                   : 'Guardar corrección auditada'}
+              </button>
+            )}
+
+            {activeReport?.status === 'approved' && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  const tour = tournaments.find((t) => t.id === selectedMatch.tournament_id);
+                  const home =
+                    teams.find((t) => t.id === selectedMatch.home_team_id)?.name ?? 'Local';
+                  const away =
+                    teams.find((t) => t.id === selectedMatch.away_team_id)?.name ?? 'Visitante';
+                  generateMatchReportPdf({
+                    league: {
+                      short_name: tour?.name ?? 'LIPRE FUCA',
+                      name: tour?.name ?? 'LIPRE FUCA',
+                      primary_color: '#C8102E',
+                    },
+                    tournamentName: tour?.name ?? 'Torneo',
+                    match: selectedMatch,
+                    report: activeReport,
+                    homeTeamName: home,
+                    awayTeamName: away,
+                    events: reportEvents,
+                    players,
+                  });
+                }}
+              >
+                Descargar Acta PDF
               </button>
             )}
           </div>

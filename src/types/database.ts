@@ -537,6 +537,25 @@ export interface PlayerTransfer {
   created_at: string;
 }
 
+export interface PublicSanctionBulletin {
+  suspension_id: string;
+  league_id: string;
+  tournament_id: string | null;
+  player_id: string;
+  player_name: string;
+  team_name: string | null;
+  category_name: string | null;
+  reason_type: SuspensionReasonType;
+  reason_detail: string;
+  measure_unit: 'matches' | 'until_date';
+  matches_total: number;
+  matches_served: number;
+  end_date: string | null;
+  is_pedagogical: boolean;
+  status: SuspensionStatus;
+  updated_at: string;
+}
+
 export interface AuditLogEntry {
   id: string;
   league_id: string | null;

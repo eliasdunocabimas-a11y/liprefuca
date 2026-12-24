@@ -7,10 +7,12 @@ import {
   CalendarDays,
   ClipboardCheck,
   FileSearch,
+  FileText,
   Gavel,
   Layers,
   LogOut,
   ShieldCheck,
+  UserCheck,
   Users,
   UserSquare2,
 } from 'lucide-react';
@@ -25,6 +27,8 @@ import { RefereeAndReportsPanel } from './RefereeAndReportsPanel';
 import { DisciplineAndPaymentsPanel } from './DisciplineAndPaymentsPanel';
 import { TransfersManagementPanel } from './TransfersManagementPanel';
 import { StandingsAndStatsPanel } from './StandingsAndStatsPanel';
+import { ReportsPanel } from './ReportsPanel';
+import { PlayerPortalPanel } from './PlayerPortalPanel';
 import { AuditPanel } from './AuditPanel';
 
 type AdminSection =
@@ -38,6 +42,8 @@ type AdminSection =
   | 'discipline'
   | 'transfers'
   | 'standings'
+  | 'reports'
+  | 'player_portal'
   | 'audit';
 
 interface AdminDashboardProps {
@@ -89,11 +95,13 @@ export function AdminDashboard({
   const canManageDiscipline = hasPermission(activeId, 'discipline.manage');
   const canConfirmPayments = hasPermission(activeId, 'payments.confirm');
   const canManageTransfers = hasPermission(activeId, 'transfers.manage');
+  const canExportReports = isSuperAdmin || hasPermission(activeId, 'reports.export');
   const canViewStandings =
     hasPermission(activeId, 'reports.view_approved') || canApproveReports || canManageTournaments;
   const canViewAudit = hasPermission(activeId, 'audit.view');
 
   const roleLabel = getRoleNameForLeague(activeId) ?? 'Usuario autenticado (sin perfil asignado aún)';
+  const isPlayerRole = roleLabel.toLowerCase().includes('jugador');
 
   const navItems: { id: AdminSection; label: string; visible: boolean; icon: ReactNode }[] = [
     {
@@ -155,6 +163,18 @@ export function AdminDashboard({
       label: 'Posiciones y Estadísticas',
       visible: canViewStandings,
       icon: <BarChart3 size={16} />,
+    },
+    {
+      id: 'reports',
+      label: 'Reportes PDF / Excel',
+      visible: canExportReports,
+      icon: <FileText size={16} />,
+    },
+    {
+      id: 'player_portal',
+      label: 'Mi Portal (Jugador)',
+      visible: isPlayerRole || isSuperAdmin,
+      icon: <UserCheck size={16} />,
     },
     {
       id: 'audit',
@@ -298,6 +318,14 @@ export function AdminDashboard({
 
             {activeSection === 'standings' && activeId && canViewStandings && (
               <StandingsAndStatsPanel leagueId={activeId} />
+            )}
+
+            {activeSection === 'reports' && selectedLeague && canExportReports && (
+              <ReportsPanel league={selectedLeague} />
+            )}
+
+            {activeSection === 'player_portal' && selectedLeague && profile && (isPlayerRole || isSuperAdmin) && (
+              <PlayerPortalPanel league={selectedLeague} userId={profile.id} />
             )}
 
             {activeSection === 'audit' && activeId && canViewAudit && <AuditPanel leagueId={activeId} />}

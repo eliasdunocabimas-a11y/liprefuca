@@ -13,6 +13,7 @@ import type {
   Division,
   ImportColumnTemplate,
   League,
+  LeagueMemberRecord,
   Player,
   PlayerDocumentType,
   PlayerSportStatus,
@@ -35,6 +36,7 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
   const [modalities, setModalities] = useState<SportsModality[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [divisions, setDivisions] = useState<Division[]>([]);
+  const [leagueMembers, setLeagueMembers] = useState<LeagueMemberRecord[]>([]);
   const [importColumns, setImportColumns] = useState<ImportColumnTemplate[]>([]);
 
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
@@ -62,6 +64,7 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
   const [divisionId, setDivisionId] = useState('');
   const [jerseyNumber, setJerseyNumber] = useState('');
   const [sportStatus, setSportStatus] = useState<PlayerSportStatus>('enabled');
+  const [linkedUserId, setLinkedUserId] = useState('');
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -70,7 +73,7 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
 
   const loadData = useCallback(async () => {
     if (!supabase) return;
-    const [playersRes, teamsRes, modRes, catRes, divRes, colRes] = await Promise.all([
+    const [playersRes, teamsRes, modRes, catRes, divRes, colRes, memRes] = await Promise.all([
       supabase.from('players').select('*').eq('league_id', league.id).order('last_name'),
       supabase.from('teams').select('*').eq('league_id', league.id).order('name'),
       supabase.from('sports_modalities').select('*').eq('league_id', league.id).eq('is_active', true).order('name'),
@@ -82,6 +85,11 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
         .eq('league_id', league.id)
         .eq('entity_type', 'players')
         .order('sort_order'),
+      supabase
+        .from('league_members')
+        .select('id, league_id, user_id, role_id, status, user_profiles(id, full_name, email), roles(id, name, slug)')
+        .eq('league_id', league.id)
+        .eq('status', 'active'),
     ]);
 
     const loadedMods = (modRes.data as SportsModality[]) ?? [];
@@ -91,6 +99,7 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
     setCategories((catRes.data as Category[]) ?? []);
     setDivisions((divRes.data as Division[]) ?? []);
     setImportColumns((colRes.data as ImportColumnTemplate[]) ?? []);
+    setLeagueMembers((memRes.data as unknown as LeagueMemberRecord[]) ?? []);
 
     if (loadedMods.length > 0 && !modalityId) {
       setModalityId(loadedMods[0].id);
@@ -169,6 +178,7 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
     setDivisionId(player.division_id ?? '');
     setJerseyNumber(player.jersey_number !== null ? String(player.jersey_number) : '');
     setSportStatus(player.sport_status);
+    setLinkedUserId(player.user_id ?? '');
     setCustomValues(player.custom_fields ?? {});
   }
 
@@ -186,6 +196,7 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
     setCurrentTeamId('');
     setJerseyNumber('');
     setSportStatus('enabled');
+    setLinkedUserId('');
     setCustomValues({});
   }
 
@@ -230,6 +241,7 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
       division_id: effectiveDivisionId || null,
       jersey_number: jerseyNumber ? Number(jerseyNumber) : null,
       sport_status: sportStatus,
+      user_id: linkedUserId || null,
       custom_fields: customValues,
       created_by: selectedPlayer ? undefined : actorUserId,
     };
@@ -614,6 +626,22 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
                   {Object.entries(PLAYER_SPORT_STATUS_LABELS).map(([val, label]) => (
                     <option key={val} value={val}>
                       {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-label">
+                Cuenta vinculada (Portal del Jugador)
+                <select
+                  className="field-select"
+                  value={linkedUserId}
+                  onChange={(e) => setLinkedUserId(e.target.value)}
+                >
+                  <option value="">Sin cuenta vinculada</option>
+                  {leagueMembers.map((m) => (
+                    <option key={m.user_id} value={m.user_id}>
+                      {m.user_profiles?.full_name || m.user_profiles?.email || m.user_id} (
+                      {m.roles?.name ?? 'Miembro'})
                     </option>
                   ))}
                 </select>
