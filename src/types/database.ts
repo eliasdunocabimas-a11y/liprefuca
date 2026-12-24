@@ -556,6 +556,82 @@ export interface PublicSanctionBulletin {
   updated_at: string;
 }
 
+export interface MatchVideo {
+  id: string;
+  league_id: string;
+  tournament_id: string | null;
+  match_id: string | null;
+  title: string;
+  category_tag: 'partido' | 'jugada' | 'resumen';
+  video_url: string;
+  storage_path: string | null;
+  is_public: boolean;
+  description: string | null;
+  created_at: string;
+}
+
+export interface MatchGraphicCard {
+  id: string;
+  league_id: string;
+  match_id: string;
+  report_id: string | null;
+  headline: string;
+  highlight_note: string | null;
+  accent_color: string | null;
+  is_public: boolean;
+  created_at: string;
+}
+
+export interface Sponsor {
+  id: string;
+  league_id: string;
+  name: string;
+  contact_name: string | null;
+  contact_phone: string | null;
+  contact_email: string | null;
+  contract_amount: number;
+  payment_status: 'pending' | 'paid' | 'overdue';
+  payment_reference: string | null;
+  contract_start: string | null;
+  contract_end: string | null;
+  is_active: boolean;
+  notes: string | null;
+  created_at: string;
+}
+
+export type AdPlacement = 'entry_interstitial' | 'home_banner';
+export type AdCampaignStatus = 'draft' | 'active' | 'paused' | 'finished';
+export type AdEventType = 'impression' | 'effective_view' | 'click';
+
+export interface AdCampaign {
+  id: string;
+  league_id: string;
+  sponsor_id: string;
+  title: string;
+  placement: AdPlacement;
+  image_url: string;
+  target_url: string | null;
+  cta_text: string | null;
+  start_date: string;
+  end_date: string;
+  status: AdCampaignStatus;
+  skip_after_seconds: number;
+  launch_delay_seconds: number;
+  effective_view_seconds: number;
+  frequency_mode: 'once_per_session' | 'once_per_hours';
+  frequency_hours: number;
+  created_at: string;
+}
+
+export interface AdEvent {
+  id: string;
+  league_id: string;
+  campaign_id: string;
+  event_type: AdEventType;
+  visitor_session_key: string | null;
+  created_at: string;
+}
+
 export interface AuditLogEntry {
   id: string;
   league_id: string | null;

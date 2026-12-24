@@ -73,7 +73,15 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
     expect(screen.getByRole('button', { name: 'Traspasos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Posiciones y Estadísticas' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reportes PDF / Excel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Videos y Piezas' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Patrocinadores y Publicidad' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Auditoría' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Videos y Piezas' }));
+    expect(screen.getByText(/Cargar Video \/ Jugada Destacada/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Patrocinadores y Publicidad' }));
+    expect(screen.getByText(/Administración Exclusiva LIPRE FUCA/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Reportes PDF / Excel' }));
     expect(screen.getByText(/Catálogo Oficial de Reportes PDF y Excel/i)).toBeInTheDocument();

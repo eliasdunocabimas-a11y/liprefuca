@@ -1,17 +1,27 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Trophy, Layers, Calendar, QrCode, ShieldAlert, Download } from 'lucide-react';
+import { Trophy, Layers, Calendar, QrCode, ShieldAlert, Download, Video, Share2, X } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { CarnetVerifyView } from './CarnetVerifyView';
 import { StandingsAndStatsPanel } from './StandingsAndStatsPanel';
 import { MATCH_STATUS_LABELS, STAGE_TYPE_LABELS } from '../lib/scheduleGenerator';
 import { calculateStandings } from '../lib/standings';
 import { generateWeeklyBulletinPdf } from '../lib/reportsExport';
+import {
+  buildGraphicShareUrl,
+  buildVideoShareUrl,
+  shouldTriggerEntryAd,
+  toEmbedVideoInfo,
+} from '../lib/mediaAndAds';
 import type {
+  AdCampaign,
+  AdEventType,
   Category,
   Division,
   Match,
   Matchday,
+  MatchGraphicCard,
   MatchReport,
+  MatchVideo,
   PublicLeagueSummary,
   PublicSanctionBulletin,
   PublicTeam,
@@ -55,7 +65,18 @@ export function PortalPublico({
   const [matches, setMatches] = useState<Match[]>([]);
   const [approvedReports, setApprovedReports] = useState<MatchReport[]>([]);
   const [bulletin, setBulletin] = useState<PublicSanctionBulletin[]>([]);
+  const [videos, setVideos] = useState<MatchVideo[]>([]);
+  const [graphicCards, setGraphicCards] = useState<MatchGraphicCard[]>([]);
+  const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
+  const [activeEntryAd, setActiveEntryAd] = useState<AdCampaign | null>(null);
+  const [skipCountdown, setSkipCountdown] = useState(5);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+
+  const sharedPieceId =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('pieza') : null;
+  const sharedVideoId =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('video') : null;
   const [carnetInput, setCarnetInput] = useState('');
   const [lookupToken, setLookupToken] = useState<string | null>(null);
 
@@ -137,6 +158,23 @@ export function PortalPublico({
         .eq('league_id', selectedLeagueId)
         .eq('status', 'active')
         .eq('is_pedagogical', false),
+      supabase
+        .from('match_videos')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .eq('is_public', true)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('match_graphic_cards')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .eq('is_public', true)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('ad_campaigns')
+        .select('*')
+        .eq('league_id', selectedLeagueId)
+        .eq('status', 'active'),
     ]).then(
       ([
         modRes,
@@ -151,6 +189,9 @@ export function PortalPublico({
         ttRes,
         repRes,
         bulRes,
+        vidRes,
+        cardRes,
+        adRes,
       ]) => {
         if (cancelled) return;
         const loadedTours = (tourRes.data as Tournament[]) ?? [];
@@ -166,6 +207,9 @@ export function PortalPublico({
         setTournamentTeams((ttRes.data as TournamentTeam[]) ?? []);
         setApprovedReports((repRes.data as MatchReport[]) ?? []);
         setBulletin((bulRes.data as PublicSanctionBulletin[]) ?? []);
+        setVideos((vidRes.data as MatchVideo[]) ?? []);
+        setGraphicCards((cardRes.data as MatchGraphicCard[]) ?? []);
+        setCampaigns((adRes.data as AdCampaign[]) ?? []);
         if (loadedTours.length > 0) {
           setSelectedTournamentId((prev) =>
             loadedTours.some((t) => t.id === prev) ? prev : loadedTours[0].id
@@ -179,6 +223,82 @@ export function PortalPublico({
       cancelled = true;
     };
   }, [selectedLeagueId]);
+
+  function trackAdEvent(campaign: AdCampaign, eventType: AdEventType) {
+    if (!supabase) return;
+    supabase
+      .from('ad_events')
+      .insert({
+        league_id: campaign.league_id,
+        campaign_id: campaign.id,
+        event_type: eventType,
+        visitor_session_key: 'guest-portal',
+      })
+      .then(() => {});
+  }
+
+  // Publicidad de entrada: solo invitados, con espera configurable para dar paso a "Acceso Usuarios"
+  useEffect(() => {
+    const entryAd = campaigns.find((c) => c.placement === 'entry_interstitial');
+    if (!entryAd || isAuthenticated) return;
+
+    const sessionKey = 'liprefuca_entry_ads_shown';
+    const rawShown =
+      typeof window !== 'undefined' ? window.sessionStorage.getItem(sessionKey) : null;
+    const sessionShown: string[] = rawShown ? JSON.parse(rawShown) : [];
+    const lastTsRaw =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem(`liprefuca_ad_last_${entryAd.id}`)
+        : null;
+
+    const shouldLaunch = shouldTriggerEntryAd({
+      campaign: entryAd,
+      isAuthenticated: Boolean(isAuthenticated),
+      onPublicView: true,
+      sessionShownCampaignIds: sessionShown,
+      lastShownTimestampMs: lastTsRaw ? Number(lastTsRaw) : null,
+    });
+    if (!shouldLaunch) return;
+
+    const delayMs = Math.max(0, entryAd.launch_delay_seconds ?? 5) * 1000;
+    const launchTimer = window.setTimeout(() => {
+      setActiveEntryAd(entryAd);
+      setSkipCountdown(entryAd.skip_after_seconds ?? 5);
+      trackAdEvent(entryAd, 'impression');
+      if (typeof window !== 'undefined') {
+        const nextShown = Array.from(new Set([...sessionShown, entryAd.id]));
+        window.sessionStorage.setItem(sessionKey, JSON.stringify(nextShown));
+        window.localStorage.setItem(`liprefuca_ad_last_${entryAd.id}`, String(Date.now()));
+      }
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(launchTimer);
+    };
+  }, [campaigns, isAuthenticated]);
+
+  useEffect(() => {
+    if (!activeEntryAd) return;
+    if (skipCountdown <= 0) return;
+    const t = window.setTimeout(() => setSkipCountdown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [activeEntryAd, skipCountdown]);
+
+  useEffect(() => {
+    if (!activeEntryAd) return;
+    const ms = Math.max(1, activeEntryAd.effective_view_seconds ?? 3) * 1000;
+    const effTimer = window.setTimeout(() => trackAdEvent(activeEntryAd, 'effective_view'), ms);
+    return () => window.clearTimeout(effTimer);
+  }, [activeEntryAd]);
+
+  const homeBanner = campaigns.find((c) => c.placement === 'home_banner') ?? null;
+  useEffect(() => {
+    if (!homeBanner) return;
+    trackAdEvent(homeBanner, 'impression');
+    const ms = Math.max(1, homeBanner.effective_view_seconds ?? 3) * 1000;
+    const t = window.setTimeout(() => trackAdEvent(homeBanner, 'effective_view'), ms);
+    return () => window.clearTimeout(t);
+  }, [homeBanner]);
 
   function handleVerifySubmit(event: FormEvent) {
     event.preventDefault();
@@ -601,6 +721,198 @@ export function PortalPublico({
 
       {selectedLeagueId && (
         <StandingsAndStatsPanel leagueId={selectedLeagueId} includePlayerNames />
+      )}
+
+      {homeBanner && (
+        <section className="card" aria-label="Publicidad patrocinador">
+          <div className="row-actions" style={{ justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+            <span className="badge-neutral">Patrocinador Oficial — {homeBanner.title}</span>
+            {homeBanner.target_url && (
+              <a
+                href={homeBanner.target_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary"
+                onClick={() => trackAdEvent(homeBanner, 'click')}
+              >
+                {homeBanner.cta_text || 'Visitar'}
+              </a>
+            )}
+          </div>
+          <img
+            src={homeBanner.image_url}
+            alt={homeBanner.title}
+            style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 10, cursor: 'pointer' }}
+            onClick={() => {
+              trackAdEvent(homeBanner, 'click');
+              if (homeBanner.target_url) {
+                window.open(homeBanner.target_url, '_blank', 'noopener,noreferrer');
+              }
+            }}
+          />
+        </section>
+      )}
+
+      {(graphicCards.length > 0 || videos.length > 0) && (
+        <section className="card form-stack">
+          <h3>
+            <Video size={16} /> Galería de Piezas Gráficas, Videos y Jugadas
+          </h3>
+          <p className="muted" style={{ margin: 0 }}>
+            Visualiza resúmenes y resultados oficiales directamente aquí o comparte su enlace con
+            otros aficionados.
+          </p>
+
+          {graphicCards.length > 0 && (
+            <div className="grid-cards">
+              {graphicCards
+                .filter((c) => !sharedPieceId || c.id === sharedPieceId)
+                .map((card) => {
+                  const m = matches.find((item) => item.id === card.match_id);
+                  const rep = approvedReports.find((r) => r.match_id === card.match_id);
+                  const home = teams.find((t) => t.id === m?.home_team_id)?.name ?? 'Local';
+                  const away = teams.find((t) => t.id === m?.away_team_id)?.name ?? 'Visitante';
+                  const url = buildGraphicShareUrl(card.id);
+                  return (
+                    <div
+                      key={card.id}
+                      className="card form-stack"
+                      style={{
+                        borderTop: `5px solid ${card.accent_color || '#C8102E'}`,
+                      }}
+                    >
+                      <span className="badge">{card.headline}</span>
+                      <div style={{ fontSize: '1.08rem', fontWeight: 700 }}>
+                        {home} {rep ? `${rep.home_score} - ${rep.away_score}` : 'vs'} {away}
+                      </div>
+                      {card.highlight_note && <p className="muted" style={{ margin: 0 }}>{card.highlight_note}</p>}
+                      <div>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(url);
+                            } catch {
+                              // noop
+                            }
+                            setCopiedId(card.id);
+                          }}
+                        >
+                          <Share2 size={13} />{' '}
+                          {copiedId === card.id ? 'Enlace copiado' : 'Compartir enlace'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+
+          {videos.length > 0 && (
+            <div className="grid-cards">
+              {videos
+                .filter((v) => !sharedVideoId || v.id === sharedVideoId)
+                .map((vid) => {
+                  const embed = toEmbedVideoInfo(vid.video_url);
+                  const url = buildVideoShareUrl(vid.id);
+                  return (
+                    <div key={vid.id} className="card form-stack">
+                      <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+                        <strong>{vid.title}</strong>
+                        <span className="badge-neutral">{vid.category_tag}</span>
+                      </div>
+                      {embed.kind === 'iframe' ? (
+                        <iframe
+                          src={embed.src}
+                          title={vid.title}
+                          style={{ width: '100%', minHeight: 200, border: 'none', borderRadius: 8 }}
+                          allowFullScreen
+                        />
+                      ) : embed.kind === 'video' ? (
+                        <video
+                          src={embed.src}
+                          controls
+                          controlsList="nodownload"
+                          style={{ width: '100%', maxHeight: 220, borderRadius: 8 }}
+                        />
+                      ) : (
+                        <a href={embed.src} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+                          Ver video en plataforma
+                        </a>
+                      )}
+                      {vid.description && <p className="muted" style={{ margin: 0 }}>{vid.description}</p>}
+                      <div>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(url);
+                            } catch {
+                              // noop
+                            }
+                            setCopiedId(vid.id);
+                          }}
+                        >
+                          <Share2 size={13} />{' '}
+                          {copiedId === vid.id ? 'Enlace copiado' : 'Compartir enlace'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {activeEntryAd && !isAuthenticated && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Publicidad patrocinador"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: '1rem',
+            zIndex: 1000,
+          }}
+        >
+          <div className="card form-stack" style={{ maxWidth: 480, width: '100%' }}>
+            <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+              <span className="badge-neutral">Publicidad Oficial — {activeEntryAd.title}</span>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={skipCountdown > 0}
+                onClick={() => setActiveEntryAd(null)}
+              >
+                <X size={14} /> {skipCountdown > 0 ? `Saltar en ${skipCountdown}s` : 'Saltar'}
+              </button>
+            </div>
+            <img
+              src={activeEntryAd.image_url}
+              alt={activeEntryAd.title}
+              style={{ width: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 10 }}
+            />
+            {activeEntryAd.target_url && (
+              <a
+                href={activeEntryAd.target_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary"
+                style={{ justifyContent: 'center' }}
+                onClick={() => trackAdEvent(activeEntryAd, 'click')}
+              >
+                {activeEntryAd.cta_text || 'Conocer más'}
+              </a>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

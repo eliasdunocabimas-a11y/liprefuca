@@ -11,10 +11,12 @@ import {
   Gavel,
   Layers,
   LogOut,
+  Megaphone,
   ShieldCheck,
   UserCheck,
   Users,
   UserSquare2,
+  Video,
 } from 'lucide-react';
 import type { League, UserProfile } from '../types/database';
 import { LeagueAndBrandPanel } from './LeagueAndBrandPanel';
@@ -29,6 +31,8 @@ import { TransfersManagementPanel } from './TransfersManagementPanel';
 import { StandingsAndStatsPanel } from './StandingsAndStatsPanel';
 import { ReportsPanel } from './ReportsPanel';
 import { PlayerPortalPanel } from './PlayerPortalPanel';
+import { MediaAndGraphicsPanel } from './MediaAndGraphicsPanel';
+import { SponsorsAndAdsPanel } from './SponsorsAndAdsPanel';
 import { AuditPanel } from './AuditPanel';
 
 type AdminSection =
@@ -43,6 +47,8 @@ type AdminSection =
   | 'transfers'
   | 'standings'
   | 'reports'
+  | 'media'
+  | 'ads'
   | 'player_portal'
   | 'audit';
 
@@ -96,6 +102,8 @@ export function AdminDashboard({
   const canConfirmPayments = hasPermission(activeId, 'payments.confirm');
   const canManageTransfers = hasPermission(activeId, 'transfers.manage');
   const canExportReports = isSuperAdmin || hasPermission(activeId, 'reports.export');
+  const canManageVideos = hasPermission(activeId, 'videos.manage');
+  const canManageAds = hasPermission(activeId, 'ads.manage');
   const canViewStandings =
     hasPermission(activeId, 'reports.view_approved') || canApproveReports || canManageTournaments;
   const canViewAudit = hasPermission(activeId, 'audit.view');
@@ -169,6 +177,18 @@ export function AdminDashboard({
       label: 'Reportes PDF / Excel',
       visible: canExportReports,
       icon: <FileText size={16} />,
+    },
+    {
+      id: 'media',
+      label: 'Videos y Piezas',
+      visible: canManageVideos,
+      icon: <Video size={16} />,
+    },
+    {
+      id: 'ads',
+      label: 'Patrocinadores y Publicidad',
+      visible: canManageAds,
+      icon: <Megaphone size={16} />,
     },
     {
       id: 'player_portal',
@@ -322,6 +342,14 @@ export function AdminDashboard({
 
             {activeSection === 'reports' && selectedLeague && canExportReports && (
               <ReportsPanel league={selectedLeague} />
+            )}
+
+            {activeSection === 'media' && activeId && profile && canManageVideos && (
+              <MediaAndGraphicsPanel leagueId={activeId} actorUserId={profile.id} />
+            )}
+
+            {activeSection === 'ads' && activeId && profile && canManageAds && (
+              <SponsorsAndAdsPanel leagueId={activeId} actorUserId={profile.id} />
             )}
 
             {activeSection === 'player_portal' && selectedLeague && profile && (isPlayerRole || isSuperAdmin) && (

@@ -16,6 +16,7 @@
 - `supabase/migrations/202612240001_modulo6_discipline_fines_payments.sql`
 - `supabase/migrations/202612240002_modulo7_transfers.sql`
 - `supabase/migrations/202612240003_modulo8_portals_and_bulletin.sql`
+- `supabase/migrations/202612240004_modulo9_media_sponsors_ads.sql`
 
 ## Tablas y Storage en Supabase
 - **Etapa 0 (Núcleo y RBAC):** `user_profiles`, `leagues`, `public_leagues`, `permissions`, `roles`, `role_permissions`, `league_members`, `audit_logs`, Storage `league-assets`, Edge Function `manage-league-user`.
@@ -35,3 +36,6 @@
 - **Módulo 8 (Portal Público Completo, Portal del Jugador y Reportes):**
   - `public_sanctions_bulletin`: proyección pública no-PII mantenida por trigger desde `player_suspensions` para el boletín semanal público (sin documentos ni montos en dólares).
   - Portal del Jugador (`players.user_id`) con acceso de solo lectura a su ficha, carnet PDF, multas (`\$`), sanciones y traspasos, más catálogo completo de reportes PDF y Excel.
+- **Módulo 9 (Videos, Piezas Gráficas, Patrocinadores y Publicidad):**
+  - `match_videos` y `match_graphic_cards`: enlaces compartibles en portal (`/?pieza=<id>` y `/?video=<id>`), sin descargas.
+  - `sponsors` (privado para `ads.manage`), `ad_campaigns` (`entry_interstitial` para invitados tras espera de `5s` con botón `Saltar` tras `5s`, y `home_banner`) y `ad_events` (`impression`, `effective_view` `>=3s`, `click`).
