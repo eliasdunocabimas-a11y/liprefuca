@@ -6,6 +6,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   FileSearch,
+  Gavel,
   Layers,
   LogOut,
   ShieldCheck,
@@ -20,6 +21,7 @@ import { TeamsManagementPanel } from './TeamsManagementPanel';
 import { PlayersManagementPanel } from './PlayersManagementPanel';
 import { TournamentsManagementPanel } from './TournamentsManagementPanel';
 import { RefereeAndReportsPanel } from './RefereeAndReportsPanel';
+import { DisciplineAndPaymentsPanel } from './DisciplineAndPaymentsPanel';
 import { StandingsAndStatsPanel } from './StandingsAndStatsPanel';
 import { AuditPanel } from './AuditPanel';
 
@@ -31,6 +33,7 @@ type AdminSection =
   | 'players'
   | 'tournaments'
   | 'referee'
+  | 'discipline'
   | 'standings'
   | 'audit';
 
@@ -80,6 +83,8 @@ export function AdminDashboard({
   const canSubmitReports = hasPermission(activeId, 'reports.submit');
   const canApproveReports = hasPermission(activeId, 'reports.approve');
   const canAuditEditReports = hasPermission(activeId, 'reports.audit_edit');
+  const canManageDiscipline = hasPermission(activeId, 'discipline.manage');
+  const canConfirmPayments = hasPermission(activeId, 'payments.confirm');
   const canViewStandings =
     hasPermission(activeId, 'reports.view_approved') || canApproveReports || canManageTournaments;
   const canViewAudit = hasPermission(activeId, 'audit.view');
@@ -128,6 +133,12 @@ export function AdminDashboard({
       label: 'Arbitraje y Actas',
       visible: canViewAssigned,
       icon: <ClipboardCheck size={16} />,
+    },
+    {
+      id: 'discipline',
+      label: 'Disciplina y Multas',
+      visible: canManageDiscipline || canConfirmPayments,
+      icon: <Gavel size={16} />,
     },
     {
       id: 'standings',
@@ -258,6 +269,18 @@ export function AdminDashboard({
                 refereeEditWindowHours={selectedLeague?.referee_edit_window_hours ?? 72}
               />
             )}
+
+            {activeSection === 'discipline' &&
+              activeId &&
+              profile &&
+              (canManageDiscipline || canConfirmPayments) && (
+                <DisciplineAndPaymentsPanel
+                  leagueId={activeId}
+                  actorUserId={profile.id}
+                  canManageDiscipline={canManageDiscipline}
+                  canConfirmPayments={canConfirmPayments}
+                />
+              )}
 
             {activeSection === 'standings' && activeId && canViewStandings && (
               <StandingsAndStatsPanel leagueId={activeId} />

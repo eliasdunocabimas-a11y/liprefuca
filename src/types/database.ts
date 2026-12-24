@@ -402,6 +402,90 @@ export interface MatchReportAudit {
   created_at: string;
 }
 
+export type FineSourceType = 'yellow_card' | 'second_yellow' | 'red_card' | 'committee' | 'manual';
+export type FineStatus = 'pending' | 'paid' | 'waived';
+export type SuspensionReasonType =
+  | 'second_yellow'
+  | 'red_card'
+  | 'yellow_accumulation'
+  | 'committee'
+  | 'manual';
+export type SuspensionStatus = 'active' | 'served' | 'lifted';
+
+export interface DisciplineSettings {
+  league_id: string;
+  yellow_card_fee: number;
+  second_yellow_fee: number;
+  red_card_fee: number;
+  committee_fee: number;
+  yellows_for_suspension: number;
+  second_yellow_matches: number;
+  direct_red_matches: number;
+  yellow_accumulation_matches: number;
+  allow_partial_payments: boolean;
+  block_ineligible_in_lineup: boolean;
+  updated_at?: string;
+}
+
+export interface DisciplinaryFine {
+  id: string;
+  league_id: string;
+  tournament_id: string | null;
+  match_id: string | null;
+  match_event_id: string | null;
+  player_id: string | null;
+  team_id: string | null;
+  source_type: FineSourceType;
+  amount: number;
+  currency: string;
+  status: FineStatus;
+  notes: string | null;
+  issued_at: string;
+  paid_at: string | null;
+  payment_method: string | null;
+  payment_reference: string | null;
+  receipt_path: string | null;
+  confirmed_by: string | null;
+  created_at: string;
+}
+
+export interface PlayerSuspension {
+  id: string;
+  league_id: string;
+  tournament_id: string | null;
+  stage_id: string | null;
+  match_id: string | null;
+  match_event_id: string | null;
+  player_id: string;
+  team_id: string | null;
+  reason_type: SuspensionReasonType;
+  reason_detail: string;
+  measure_unit: 'matches' | 'until_date';
+  matches_total: number;
+  matches_served: number;
+  end_date: string | null;
+  is_pedagogical: boolean;
+  status: SuspensionStatus;
+  served_match_ids: string[];
+  created_at: string;
+}
+
+export interface FinePaymentLog {
+  id: string;
+  league_id: string;
+  fine_id: string;
+  player_id: string | null;
+  team_id: string | null;
+  action: 'charge' | 'full_payment' | 'waived';
+  amount: number;
+  payment_method: string | null;
+  payment_reference: string | null;
+  receipt_path: string | null;
+  notes: string | null;
+  actor_user_id: string | null;
+  created_at: string;
+}
+
 export interface AuditLogEntry {
   id: string;
   league_id: string | null;

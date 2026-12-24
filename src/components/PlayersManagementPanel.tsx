@@ -4,16 +4,19 @@ import { supabase } from '../lib/supabase';
 import { recordAuditLog } from '../lib/audit';
 import { generatePlayerCarnetPdf } from '../lib/carnetPdf';
 import { calculateAgeYears, PLAYER_SPORT_STATUS_LABELS } from '../lib/playerImport';
+import { evaluatePlayerEligibility, SUSPENSION_REASON_LABELS } from '../lib/disciplineEngine';
 import { PlayerCameraCapture } from './PlayerCameraCapture';
 import { PlayerImportCustomizer } from './PlayerImportCustomizer';
 import type {
   Category,
+  DisciplinaryFine,
   Division,
   ImportColumnTemplate,
   League,
   Player,
   PlayerDocumentType,
   PlayerSportStatus,
+  PlayerSuspension,
   PlayerTeamHistory,
   SportsModality,
   Team,
@@ -36,6 +39,8 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
 
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
   const [teamHistory, setTeamHistory] = useState<PlayerTeamHistory[]>([]);
+  const [playerFines, setPlayerFines] = useState<DisciplinaryFine[]>([]);
+  const [playerSuspensions, setPlayerSuspensions] = useState<PlayerSuspension[]>([]);
   const [idDocSignedUrl, setIdDocSignedUrl] = useState<string | null>(null);
   const [minorAuthSignedUrl, setMinorAuthSignedUrl] = useState<string | null>(null);
 
@@ -110,6 +115,20 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
       .eq('player_id', selectedPlayer.id)
       .order('start_date', { ascending: false })
       .then(({ data }) => setTeamHistory((data as unknown as PlayerTeamHistory[]) ?? []));
+
+    supabase
+      .from('disciplinary_fines')
+      .select('*')
+      .eq('player_id', selectedPlayer.id)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => setPlayerFines((data as DisciplinaryFine[]) ?? []));
+
+    supabase
+      .from('player_suspensions')
+      .select('*')
+      .eq('player_id', selectedPlayer.id)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => setPlayerSuspensions((data as PlayerSuspension[]) ?? []));
 
     if (selectedPlayer.id_document_path) {
       supabase.storage
@@ -716,13 +735,57 @@ export function PlayersManagementPanel({ league, actorUserId }: PlayersManagemen
 
               <div className="card form-stack">
                 <h3>
-                  <ShieldAlert size={15} /> Historial de sanciones y tarjetas
+                  <ShieldAlert size={15} /> Historial de sanciones, tarjetas y multas
                 </h3>
-                <p className="muted">
-                  Estado actual: <strong>{PLAYER_SPORT_STATUS_LABELS[selectedPlayer.sport_status]}</strong>.
-                  El historial detallado de tarjetas y suspensiones por partido se integrará con el
-                  Módulo 6 (Disciplina).
-                </p>
+                {(() => {
+                  const elig = evaluatePlayerEligibility(
+                    selectedPlayer.id,
+                    playerSuspensions,
+                    playerFines
+                  );
+                  return (
+                    <>
+                      <p className="muted" style={{ margin: 0 }}>
+                        Estado actual:{' '}
+                        <strong>{PLAYER_SPORT_STATUS_LABELS[selectedPlayer.sport_status]}</strong>
+                        {elig.pendingFinesTotal > 0 &&
+                          ` — Multas pendientes: $${elig.pendingFinesTotal.toFixed(2)}`}
+                      </p>
+                      {elig.upcomingEnablementAlert && (
+                        <div className="badge">{elig.upcomingEnablementAlert}</div>
+                      )}
+                    </>
+                  );
+                })()}
+                {playerSuspensions.length === 0 && playerFines.length === 0 ? (
+                  <p className="muted">Sin sanciones ni multas registradas aún.</p>
+                ) : (
+                  <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
+                    {playerSuspensions.map((s) => (
+                      <li key={s.id}>
+                        <strong>{SUSPENSION_REASON_LABELS[s.reason_type]}</strong> — {s.reason_detail}{' '}
+                        ({s.is_pedagogical
+                          ? 'Pedagógica'
+                          : s.measure_unit === 'matches'
+                            ? `${s.matches_served}/${s.matches_total} juego(s)`
+                            : `Hasta ${s.end_date ?? '—'}`}{' '}
+                        — {s.status})
+                      </li>
+                    ))}
+                    {playerFines.map((f) => (
+                      <li key={f.id}>
+                        Multa ${Number(f.amount).toFixed(2)} ({f.source_type}) —{' '}
+                        <strong>
+                          {f.status === 'pending'
+                            ? 'Pendiente de pago'
+                            : f.status === 'paid'
+                              ? 'Pagada'
+                              : 'Exonerada'}
+                        </strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
           )}

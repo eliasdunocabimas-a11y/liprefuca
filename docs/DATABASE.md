@@ -13,6 +13,7 @@
 - `supabase/migrations/202612230005_grant_service_role_public_schema.sql`
 - `supabase/migrations/202612230006_modulo5_referee_reports_standings_stats.sql`
 - `supabase/migrations/202612230007_referee_edit_window_and_audits.sql`
+- `supabase/migrations/202612240001_modulo6_discipline_fines_payments.sql`
 
 ## Tablas y Storage en Supabase
 - **Etapa 0 (Núcleo y RBAC):** `user_profiles`, `leagues`, `public_leagues`, `permissions`, `roles`, `role_permissions`, `league_members`, `audit_logs`, Storage `league-assets`, Edge Function `manage-league-user`.
@@ -24,3 +25,6 @@
   - `match_reports`: actas arbitrales (`draft -> submitted -> approved | rejected`), soporte de forfait `2×0`, sellado de goleada técnica (`9` goles) y figura opcional.
   - `match_events`: goles (distinguiendo si suman al marcador o solo a goleadores tras goleada técnica), tarjetas amarillas/rojas y apariciones de arquero.
   - `match_report_audits`: auditoría inmutable y triggers que bloquean modificaciones silenciosas sobre actas aprobadas sin permiso `reports.audit_edit`, habilitando además una ventana configurable por liga (`leagues.referee_edit_window_hours`, por defecto `72` horas = 3 días) para que el árbitro asignado modifique su acta aprobada con motivo obligatorio y registro de fecha/hora exacta.
+- **Módulo 6 (Disciplina, Tarjetas, Multas y Pagos):**
+  - `discipline_settings`: tarifas por liga (`$1` amarilla, `$2` doble amarilla/roja, `$5` Comité), 3 amarillas por fase, pago completo y bloqueo de alineación.
+  - `disciplinary_fines`, `player_suspensions`, `fine_payment_logs` y Storage privado `payment-receipts`: generación automática desde actas aprobadas (con modo pedagógico sin multa en `Sub 8–10`), cumplimiento en partidos/forfaits con arrastre entre fases y sincronización automática de `players.sport_status`.

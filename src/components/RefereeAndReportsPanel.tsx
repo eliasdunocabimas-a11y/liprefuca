@@ -15,12 +15,15 @@ import {
 import { supabase } from '../lib/supabase';
 import { recordAuditLog } from '../lib/audit';
 import { MATCH_STATUS_LABELS } from '../lib/scheduleGenerator';
+import { evaluatePlayerEligibility } from '../lib/disciplineEngine';
+import { syncDisciplineForLeague } from '../lib/disciplineService';
 import {
   downloadMatchReportsTemplateXlsx,
   parseMatchReportsFile,
   type MatchReportImportPreview,
 } from '../lib/matchReportImport';
 import type {
+  DisciplinaryFine,
   LeagueMemberRecord,
   Match,
   Matchday,
@@ -29,6 +32,7 @@ import type {
   MatchReport,
   MatchReportAudit,
   Player,
+  PlayerSuspension,
   Team,
   Tournament,
 } from '../types/database';
@@ -74,6 +78,8 @@ export function RefereeAndReportsPanel({
   const [matches, setMatches] = useState<Match[]>([]);
   const [reports, setReports] = useState<MatchReport[]>([]);
   const [audits, setAudits] = useState<MatchReportAudit[]>([]);
+  const [fines, setFines] = useState<DisciplinaryFine[]>([]);
+  const [suspensions, setSuspensions] = useState<PlayerSuspension[]>([]);
 
   const [reportImportPreview, setReportImportPreview] = useState<MatchReportImportPreview | null>(null);
   const [reportImportFileName, setReportImportFileName] = useState('');
@@ -108,7 +114,7 @@ export function RefereeAndReportsPanel({
 
   const loadData = useCallback(async () => {
     if (!supabase || !leagueId) return;
-    const [tRes, mdRes, teamRes, plRes, memRes, mRes, repRes, audRes] = await Promise.all([
+    const [tRes, mdRes, teamRes, plRes, memRes, mRes, repRes, audRes, fRes, sRes] = await Promise.all([
       supabase.from('tournaments').select('*').eq('league_id', leagueId),
       supabase.from('matchdays').select('*').eq('league_id', leagueId),
       supabase.from('teams').select('*').eq('league_id', leagueId),
@@ -126,6 +132,8 @@ export function RefereeAndReportsPanel({
         .eq('league_id', leagueId)
         .order('created_at', { ascending: false })
         .limit(20),
+      supabase.from('disciplinary_fines').select('*').eq('league_id', leagueId),
+      supabase.from('player_suspensions').select('*').eq('league_id', leagueId),
     ]);
 
     setTournaments((tRes.data as Tournament[]) ?? []);
@@ -136,6 +144,8 @@ export function RefereeAndReportsPanel({
     setMatches((mRes.data as Match[]) ?? []);
     setReports((repRes.data as MatchReport[]) ?? []);
     setAudits((audRes.data as MatchReportAudit[]) ?? []);
+    setFines((fRes.data as DisciplinaryFine[]) ?? []);
+    setSuspensions((sRes.data as PlayerSuspension[]) ?? []);
   }, [leagueId]);
 
   useEffect(() => {
@@ -297,6 +307,7 @@ export function RefereeAndReportsPanel({
           status_reason: isApprovedEdit ? `Corrección auditada: ${auditReason}` : null,
         })
         .eq('id', selectedMatch.id);
+      await syncDisciplineForLeague(leagueId, actorUserId);
     }
 
     await recordAuditLog({
@@ -324,6 +335,16 @@ export function RefereeAndReportsPanel({
   async function handleAddEvent(event: FormEvent) {
     event.preventDefault();
     if (!supabase || !activeReport || !selectedMatch || !evTeamId) return;
+    if (evPlayerId && activeReport.status !== 'approved') {
+      const elig = evaluatePlayerEligibility(evPlayerId, suspensions, fines);
+      if (elig.blocked) {
+        setFeedback({
+          type: 'error',
+          text: `Jugador BLOQUEADO (DISC-06): ${elig.reasons.join(' | ')}`,
+        });
+        return;
+      }
+    }
     if (activeReport.status === 'approved' && auditEditReason.trim().length < 3) {
       setFeedback({
         type: 'error',
@@ -510,6 +531,10 @@ export function RefereeAndReportsPanel({
         status: targetStatus,
       },
     });
+
+    if (targetStatus === 'approved') {
+      await syncDisciplineForLeague(leagueId, actorUserId);
+    }
 
     setReportImportPreview(null);
     await loadData();
@@ -992,11 +1017,18 @@ export function RefereeAndReportsPanel({
                       <option value="">Seleccionar jugador</option>
                       {players
                         .filter((p) => p.current_team_id === evTeamId)
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            #{p.jersey_number ?? '—'} {p.first_name} {p.last_name}
-                          </option>
-                        ))}
+                        .map((p) => {
+                          const elig =
+                            activeReport?.status !== 'approved'
+                              ? evaluatePlayerEligibility(p.id, suspensions, fines)
+                              : null;
+                          return (
+                            <option key={p.id} value={p.id} disabled={Boolean(elig?.blocked)}>
+                              #{p.jersey_number ?? '—'} {p.first_name} {p.last_name}
+                              {elig?.blocked ? ' [BLOQUEADO: sanción/multa]' : ''}
+                            </option>
+                          );
+                        })}
                     </select>
                   </label>
                   <label className="field-label">
