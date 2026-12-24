@@ -70,6 +70,7 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
     expect(screen.getByRole('button', { name: 'Torneos y Calendario' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Arbitraje y Actas' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Disciplina y Multas' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Traspasos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Posiciones y Estadísticas' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Auditoría' })).toBeInTheDocument();
 
@@ -78,6 +79,9 @@ describe('Módulo 1 — Pruebas de interfaz base y permisos', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Disciplina y Multas' }));
     expect(screen.getByText(/Disciplina, Tarjetas, Multas y Habilitación/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Traspasos' }));
+    expect(screen.getByText(/Traspasos, Solvencia y Cierre de Anexos/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Posiciones y Estadísticas' }));
     expect(screen.getByText(/Tabla de Posiciones y Estadísticas/i)).toBeInTheDocument();

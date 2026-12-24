@@ -139,6 +139,7 @@ export interface PublicTeam {
   primary_color: string | null;
   secondary_color: string | null;
   registration_status: TeamRegistrationStatus;
+  club_name?: string | null;
 }
 
 export interface Team extends PublicTeam {
@@ -273,6 +274,8 @@ export interface Tournament {
   is_home_and_away: boolean;
   status: TournamentStatus;
   rules_notes: string | null;
+  annexes_closed?: boolean;
+  annexes_closed_at?: string | null;
   created_at: string;
 }
 
@@ -483,6 +486,54 @@ export interface FinePaymentLog {
   receipt_path: string | null;
   notes: string | null;
   actor_user_id: string | null;
+  created_at: string;
+}
+
+export type TransferType = 'club_transfer' | 'same_club_transit';
+export type TransferStatus =
+  | 'draft'
+  | 'requested'
+  | 'pending_approval'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled';
+
+export interface TransferSettings {
+  league_id: string;
+  transfer_fee: number;
+  league_share_pct: number;
+  origin_club_share_pct: number;
+  block_after_annexes_close: boolean;
+  require_solvency: boolean;
+  allow_transit_only_same_club: boolean;
+  updated_at?: string;
+}
+
+export interface PlayerTransfer {
+  id: string;
+  league_id: string;
+  tournament_id: string | null;
+  player_id: string;
+  transfer_type: TransferType;
+  origin_team_id: string | null;
+  destination_team_id: string;
+  origin_category_id: string | null;
+  destination_category_id: string | null;
+  destination_division_id: string | null;
+  status: TransferStatus;
+  solvency_verified: boolean;
+  solvency_notes: string | null;
+  fee_amount: number;
+  league_fee_share: number;
+  origin_club_fee_share: number;
+  payment_status: 'pending' | 'paid' | 'waived';
+  payment_reference: string | null;
+  requested_by: string | null;
+  requested_at: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  decision_reason: string | null;
+  notes: string | null;
   created_at: string;
 }
 

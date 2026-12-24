@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
+  ArrowLeftRight,
   Award,
   BarChart3,
   Building2,
@@ -22,6 +23,7 @@ import { PlayersManagementPanel } from './PlayersManagementPanel';
 import { TournamentsManagementPanel } from './TournamentsManagementPanel';
 import { RefereeAndReportsPanel } from './RefereeAndReportsPanel';
 import { DisciplineAndPaymentsPanel } from './DisciplineAndPaymentsPanel';
+import { TransfersManagementPanel } from './TransfersManagementPanel';
 import { StandingsAndStatsPanel } from './StandingsAndStatsPanel';
 import { AuditPanel } from './AuditPanel';
 
@@ -34,6 +36,7 @@ type AdminSection =
   | 'tournaments'
   | 'referee'
   | 'discipline'
+  | 'transfers'
   | 'standings'
   | 'audit';
 
@@ -85,6 +88,7 @@ export function AdminDashboard({
   const canAuditEditReports = hasPermission(activeId, 'reports.audit_edit');
   const canManageDiscipline = hasPermission(activeId, 'discipline.manage');
   const canConfirmPayments = hasPermission(activeId, 'payments.confirm');
+  const canManageTransfers = hasPermission(activeId, 'transfers.manage');
   const canViewStandings =
     hasPermission(activeId, 'reports.view_approved') || canApproveReports || canManageTournaments;
   const canViewAudit = hasPermission(activeId, 'audit.view');
@@ -139,6 +143,12 @@ export function AdminDashboard({
       label: 'Disciplina y Multas',
       visible: canManageDiscipline || canConfirmPayments,
       icon: <Gavel size={16} />,
+    },
+    {
+      id: 'transfers',
+      label: 'Traspasos',
+      visible: canManageTransfers,
+      icon: <ArrowLeftRight size={16} />,
     },
     {
       id: 'standings',
@@ -281,6 +291,10 @@ export function AdminDashboard({
                   canConfirmPayments={canConfirmPayments}
                 />
               )}
+
+            {activeSection === 'transfers' && activeId && profile && canManageTransfers && (
+              <TransfersManagementPanel leagueId={activeId} actorUserId={profile.id} />
+            )}
 
             {activeSection === 'standings' && activeId && canViewStandings && (
               <StandingsAndStatsPanel leagueId={activeId} />

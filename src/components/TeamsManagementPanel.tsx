@@ -35,6 +35,7 @@ export function TeamsManagementPanel({ leagueId, actorUserId }: TeamsManagementP
   const [divisionId, setDivisionId] = useState('');
 
   const [teamName, setTeamName] = useState('');
+  const [clubName, setClubName] = useState('');
   const [delegateName, setDelegateName] = useState('');
   const [delegatePhone, setDelegatePhone] = useState('');
   const [delegateEmail, setDelegateEmail] = useState('');
@@ -120,6 +121,7 @@ export function TeamsManagementPanel({ leagueId, actorUserId }: TeamsManagementP
         division_id: effectiveDivisionId || null,
         name: teamName.trim(),
         slug,
+        club_name: clubName.trim() || null,
         delegate_name: delegateName.trim() || null,
         delegate_phone: delegatePhone.trim() || null,
         delegate_email: delegateEmail.trim() || null,
@@ -145,6 +147,7 @@ export function TeamsManagementPanel({ leagueId, actorUserId }: TeamsManagementP
         newData: { name: teamName.trim(), registration_status: status },
       });
       setTeamName('');
+      setClubName('');
       setDelegateName('');
       setDelegatePhone('');
       setDelegateEmail('');
@@ -269,6 +272,15 @@ export function TeamsManagementPanel({ leagueId, actorUserId }: TeamsManagementP
                   value={teamName}
                   onChange={(e) => setTeamName(e.target.value)}
                   required
+                />
+              </label>
+              <label className="field-label">
+                Nombre del club (opcional — tránsito)
+                <input
+                  className="field-input"
+                  value={clubName}
+                  onChange={(e) => setClubName(e.target.value)}
+                  placeholder="Ej. Real Cabimas"
                 />
               </label>
               <label className="field-label">

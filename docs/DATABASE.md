@@ -14,6 +14,7 @@
 - `supabase/migrations/202612230006_modulo5_referee_reports_standings_stats.sql`
 - `supabase/migrations/202612230007_referee_edit_window_and_audits.sql`
 - `supabase/migrations/202612240001_modulo6_discipline_fines_payments.sql`
+- `supabase/migrations/202612240002_modulo7_transfers.sql`
 
 ## Tablas y Storage en Supabase
 - **Etapa 0 (Núcleo y RBAC):** `user_profiles`, `leagues`, `public_leagues`, `permissions`, `roles`, `role_permissions`, `league_members`, `audit_logs`, Storage `league-assets`, Edge Function `manage-league-user`.
@@ -28,3 +29,5 @@
 - **Módulo 6 (Disciplina, Tarjetas, Multas y Pagos):**
   - `discipline_settings`: tarifas por liga (`$1` amarilla, `$2` doble amarilla/roja, `$5` Comité), 3 amarillas por fase, pago completo y bloqueo de alineación.
   - `disciplinary_fines`, `player_suspensions`, `fine_payment_logs` y Storage privado `payment-receipts`: generación automática desde actas aprobadas (con modo pedagógico sin multa en `Sub 8–10`), cumplimiento en partidos/forfaits con arrastre entre fases y sincronización automática de `players.sport_status`.
+- **Módulo 7 (Traspasos):**
+  - `transfer_settings` y `player_transfers`: flujo `draft -> requested -> pending_approval -> approved | rejected | cancelled`, costo `\$10` (`50%` liga / `50%` club cedente), verificación previa de solvencia, bloqueo tras cierre de anexos (`tournaments.annexes_closed` / Jornada 1), jugador en tránsito solo en el mismo club (`teams.club_name`) y actualización automática del historial en `player_team_history`.
